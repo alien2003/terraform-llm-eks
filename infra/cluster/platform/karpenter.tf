@@ -59,7 +59,14 @@ resource "helm_release" "nodepools" {
   # The CRDs come with the controller chart.
   depends_on = [helm_release.karpenter]
 
-  wait    = true
-  timeout = 300
+  wait = true
+  # 900, not the provider's 300. On uninstall Helm waits on each object, and the
+  # EC2NodeClass and NodePool keep Karpenter's termination finalizers until every
+  # node they launched is gone. Window 1, attempt 6 (2026-11-30): the GPU node was
+  # still draining when the 300 s ran out, the destroy failed, and the objects were
+  # gone about 10 minutes after scale-down (ADR 0066). window-down also drains the
+  # NodeClaims first, so this is the backstop, not the plan.
+  # https://registry.terraform.io/providers/hashicorp/helm/3.3.0/docs/resources/release#timeout-1
+  timeout = 900
   atomic  = true
 }
