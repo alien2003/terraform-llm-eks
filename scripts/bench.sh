@@ -110,7 +110,10 @@ for profile in $PROFILES; do
 
   # BENCH_OUT is read by handleSummary in bench/lib.js and becomes the file name it
   # writes the full result set to.
-  if BENCH_OUT="$out_json" k6 run "$script"; then
+  # --no-usage-report: k6 otherwise sends anonymous usage stats to stats.grafana.org,
+  # and in a cloud window this runs outside the sandbox. --quiet: the progress bar
+  # prints a line a second into a teed log and buries the summary.
+  if BENCH_OUT="$out_json" k6 run --no-usage-report --quiet "$script"; then
     check PASS "concurrency $profile" "$out_json"
   else
     check FAIL "concurrency $profile" "k6 exited non-zero — a threshold failed, or the run did"

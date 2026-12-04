@@ -37,7 +37,7 @@ environment:
   GRAFANA_URL     required. Base URL, e.g. http://localhost:3000
   GRAFANA_TOKEN   required. A service account token with viewer rights.
   SHOT_WIDTH      default 1600, minimum 1000
-  SHOT_HEIGHT     default 900, minimum 500
+  SHOT_HEIGHT     default 1250, minimum 500
   SHOT_SCALE      device pixel ratio, default 2
 USAGE
 }
@@ -64,7 +64,9 @@ TO="${4:-now}"
 : "${GRAFANA_TOKEN:?GRAFANA_TOKEN is not set. Create a service account token with viewer rights; do not use the admin password.}"
 
 WIDTH="${SHOT_WIDTH:-1600}"
-HEIGHT="${SHOT_HEIGHT:-900}"
+# Both project dashboards are 28-29 grid rows (~1180 px). At 900 the renderer
+# silently cuts off the bottom row, and the PNG still passes every check below.
+HEIGHT="${SHOT_HEIGHT:-1250}"
 SCALE="${SHOT_SCALE:-2}"
 
 [ "$WIDTH" -ge "$MIN_WIDTH" ] || die "SHOT_WIDTH must be at least $MIN_WIDTH; Grafana's renderer documents that as the minimum."
