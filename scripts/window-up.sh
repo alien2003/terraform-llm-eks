@@ -18,6 +18,8 @@
 #      permits. The ceiling is the figure in the confirmation prompt, because that is
 #      what the `max $<amount>` in the approval message has to be checked against. If
 #      any rate is missing the script stops. It never guesses a price.
+#      Before arming, the weights (3b) and every remote Helm chart (3c, ADR 0067) are
+#      checked, so a missing input stops the window before anything is paid for.
 #   5. The one-shot kill timer is armed BEFORE anything is applied. This is the
 #      safety property: if the apply hangs, if the session dies, if the human walks
 #      away, the timer still fires and the kill Lambda still terminates everything.
@@ -316,6 +318,20 @@ elif "$REPO_ROOT/scripts/weights.sh" verify >/dev/null 2>&1; then
   check PASS "weights" "verified local copy, uploaded in step 5"
 else
   die "the weights are neither in the bucket nor in a verified local copy. Run 'scripts/weights.sh fetch' first; it needs no AWS and no window. Nothing was armed."
+fi
+
+# ------------------------------------------------------------------ 3c. chart repositories
+#
+# Terraform's helm provider downloads every remote chart during the platform plan,
+# about 40 minutes and one EKS cluster after the timer is armed. Window 2 attempt 2
+# lost its cluster to a reset connection to kedacore.github.io at exactly that point.
+# Pulling the same charts here costs seconds and nothing else (ADR 0067). It does not
+# make the later download certain; it rules out a repository that is down or a route
+# that is broken now, before anything is paid for.
+info ""
+info "step 3c: chart repositories"
+if ! "$REPO_ROOT/scripts/charts.sh" check; then
+  die "a pinned chart cannot be downloaded from this host, so the platform plan would fail after the cluster is up. Nothing was armed. Try again later, or from another network, with the same approval if it still has time."
 fi
 
 if ! confirm "Open window $WINDOW_ID for ${WINDOW_HOURS}h at up to \$$projected_ceiling (ceiling, not steady state)?"; then
