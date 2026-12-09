@@ -212,3 +212,12 @@ kind export kubeconfig --name "$CLUSTER_NAME" >/dev/null
 
 info ""
 "$SUITE"
+
+# The window-down drain against real Karpenter and KEDA CRDs (ADR 0066, addendum).
+# It installs cluster-scoped CRDs, so it runs only on a cluster this script created.
+info ""
+if [ "$created_here" -eq 1 ]; then
+  "$REPO_ROOT/test/drain.sh"
+else
+  warn "drain test skipped: $CLUSTER_NAME was not created by this run, and the test installs CRDs."
+fi

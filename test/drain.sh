@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# The window-down drain, run for real against a kind cluster (ADR 0066 and addendum).
+#
+# scripts/test.sh calls this after test/suite.sh. It installs the real CRDs of the
+# pinned Karpenter and KEDA charts, applies the project's own nodepools and inference
+# charts, scales vLLM to one replica the way KEDA's minReplicaCount 1 does in a
+# window, creates a NodeClaim, and then runs drain_karpenter_nodes from
+# scripts/lib/drain.sh, the same function window-down runs. There are no controllers,
+# so nothing launches and nothing reacts; what is tested is that every patch the
+# drain sends is accepted by the real schemas and leaves the cluster in the state
+# that stops Karpenter asking for a replacement node:
+#
+#   ScaledObject  annotated autoscaling.keda.sh/paused-replicas=0
+#   Deployment    spec.replicas 0
+#   NodePool      spec.limits.cpu "0", for every NodePool
+#   NodeClaim     none left, and deleted only after the three above
+#
+# It creates cluster-scoped CRDs, so it runs only against a kind context with none of
+# those CRDs present, and removes everything it created.
+
+set -euo pipefail
+
+# shellcheck source=scripts/lib/common.sh
+. "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../scripts" && pwd)/lib/common.sh"
+
+# scripts/test.sh exports the kind cluster's kubeconfig; without it this refuses
+# rather than fall back to the one in the home directory (Rule 1).
+export KUBECONFIG="${KUBECONFIG:?run this through scripts/test.sh, which exports the kind cluster kubeconfig}"
+
+require_cmd kubectl helm jq
+
+NS="llm-eks-drain-test"
+CHART_DIR="$REPO_ROOT/infra/cluster/platform/charts"
+CRDS=(nodepools.karpenter.sh nodeclaims.karpenter.sh ec2nodeclasses.karpenter.k8s.aws scaledobjects.keda.sh)
+
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/llm-eks-drain.XXXXXX")"
+INSTALLED_CRDS=0
+
+cleanup() {
+  kubectl delete namespace "$NS" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  if [ "$INSTALLED_CRDS" -eq 1 ]; then
+    kubectl delete nodeclaims.karpenter.sh,nodepools.karpenter.sh,ec2nodeclasses.karpenter.k8s.aws \
+      --all --ignore-not-found --wait=false >/dev/null 2>&1 || true
+    kubectl delete -f "$WORK_DIR/crds.yaml" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  fi
+  rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
+
+heading "drain test — context $(kubectl config current-context 2>/dev/null || echo none)"
+
+case "$(kubectl config current-context 2>/dev/null)" in
+  kind-*) ;;
+  *) die "this installs cluster-scoped CRDs and runs only against a kind context." ;;
+esac
+for crd in "${CRDS[@]}"; do
+  if kubectl get crd "$crd" >/dev/null 2>&1; then
+    die "CRD $crd already exists here. This test installs and removes its own; run it on a fresh kind cluster."
+  fi
+done
+
+# ------------------------------------------------------------------ the CRDs
+charts="$("$REPO_ROOT/scripts/charts.sh" list)"
+IFS=$'\t' read -r _ k_repo k_chart k_version <<<"$(awk -F'\t' '$1 == "karpenter"' <<<"$charts")"
+IFS=$'\t' read -r _ e_repo e_chart e_version <<<"$(awk -F'\t' '$1 == "keda"' <<<"$charts")"
+
+{
+  helm show crds "$k_repo/$k_chart" --version "$k_version"
+  echo "---"
+  helm template keda "$e_chart" --repo "$e_repo" --version "$e_version" \
+    --show-only templates/crds/crd-scaledobjects.yaml
+} >"$WORK_DIR/crds.yaml" 2>"$WORK_DIR/crds.err" ||
+  die "could not fetch the CRDs: $(head -c 200 "$WORK_DIR/crds.err" | tr '\n' ' ')"
+
+INSTALLED_CRDS=1
+kubectl apply --server-side -f "$WORK_DIR/crds.yaml" >/dev/null
+kubectl wait --for=condition=Established "${CRDS[@]/#/crd/}" --timeout=60s >/dev/null
+check PASS "CRDs" "karpenter $k_version, keda $e_version"
+
+# ------------------------------------------------------------------ the objects
+kubectl create namespace "$NS" >/dev/null
+
+# Applied one object at a time: the inference chart's ServiceMonitor has no CRD here.
+apply_chart() {
+  local chart="$1" ns="$2" doc_dir="$WORK_DIR/$1" doc
+  mkdir -p "$doc_dir"
+  helm template t "$CHART_DIR/$chart" --namespace "$ns" |
+    awk -v dir="$doc_dir" '
+      BEGIN { n = 0; file = sprintf("%s/%04d.yaml", dir, n) }
+      /^---[[:space:]]*$/ { n++; file = sprintf("%s/%04d.yaml", dir, n); next }
+      { print > file }'
+  for doc in "$doc_dir"/*.yaml; do
+    grep -q '^kind:' "$doc" || continue
+    grep -q '^kind: ServiceMonitor' "$doc" && continue
+    kubectl apply -n "$ns" -f "$doc" >/dev/null
+  done
+}
+apply_chart llm-eks-nodepools "$NS"
+apply_chart llm-eks-inference "$NS"
+
+# As in a window after the wake: KEDA's minReplicaCount 1 holds the Deployment at 1.
+kubectl -n "$NS" scale deployment vllm --replicas=1 >/dev/null
+
+gpu_pool="$(kubectl get nodepools.karpenter.sh -o json |
+  jq -r '[.items[] | select(.metadata.name | test("gpu"))][0].metadata.name')"
+gpu_class="$(kubectl get nodepools.karpenter.sh "$gpu_pool" -o jsonpath='{.spec.template.spec.nodeClassRef.name}')"
+kubectl apply -f - >/dev/null <<EOF
+apiVersion: karpenter.sh/v1
+kind: NodeClaim
+metadata:
+  name: drain-test-gpu
+  labels:
+    karpenter.sh/nodepool: $gpu_pool
+spec:
+  nodeClassRef:
+    group: karpenter.k8s.aws
+    kind: EC2NodeClass
+    name: $gpu_class
+  requirements:
+    - key: karpenter.sh/capacity-type
+      operator: In
+      values: ["spot"]
+EOF
+check PASS "objects" "project nodepools and inference charts, vllm at 1 replica, 1 NodeClaim in $gpu_pool"
+
+# ------------------------------------------------------------------ the drain
+# shellcheck source=scripts/lib/drain.sh
+. "$REPO_ROOT/scripts/lib/drain.sh"
+DRAIN_KUBECONFIG="$KUBECONFIG"
+DRAIN_TIMEOUT=60
+DRAIN_POLL=2
+
+drain_karpenter_nodes 2>&1 | tee "$WORK_DIR/drain.out" >&2
+
+# ------------------------------------------------------------------ the result
+# expect NAME WANT GOT DETAIL
+expect() {
+  if [ "$3" = "$2" ]; then check PASS "$1" "$4"; else check FAIL "$1" "$4"; fi
+}
+
+paused="$(kubectl -n "$NS" get scaledobject vllm -o json |
+  jq -r '.metadata.annotations["autoscaling.keda.sh/paused-replicas"] // "absent"')"
+expect "scaledobject paused at 0" 0 "$paused" "paused-replicas=$paused"
+
+replicas="$(kubectl -n "$NS" get deployment vllm -o jsonpath='{.spec.replicas}')"
+expect "deployment at 0" 0 "$replicas" "spec.replicas=$replicas"
+
+open_pools="$(kubectl get nodepools.karpenter.sh -o json |
+  jq -r '[.items[] | select((.spec.limits.cpu // "unset" | tostring) != "0") | .metadata.name] | join(", ")')"
+expect "nodepools closed" "" "$open_pools" "still open: ${open_pools:-none}"
+
+claims="$(kubectl get nodeclaims.karpenter.sh --no-headers 2>/dev/null | wc -l | tr -d ' ')"
+expect "nodeclaims gone" 0 "$claims" "$claims left"
+
+# The order is the point: the NodeClaim must go after the workload and the pools.
+last_quiesce="$(grep -nE 'paused at 0|scaled to 0|nodepool closed' "$WORK_DIR/drain.out" | tail -n 1 | cut -d: -f1 || true)"
+drained="$(grep -n 'Karpenter nodes drained' "$WORK_DIR/drain.out" | head -n 1 | cut -d: -f1 || true)"
+if [ -n "$last_quiesce" ] && [ -n "$drained" ] && [ "$last_quiesce" -lt "$drained" ]; then
+  check PASS "order" "workload and pools closed before the NodeClaims were deleted"
+else
+  check FAIL "order" "quiesce line ${last_quiesce:-none}, drained line ${drained:-none}"
+fi
+
+check_summary "drain test"
