@@ -39,6 +39,10 @@ environment:
   SHOT_WIDTH      default 1600, minimum 1000
   SHOT_HEIGHT     default 1250, minimum 500
   SHOT_SCALE      device pixel ratio, default 2
+  SHOT_SKIP_DATA_CHECK  1 renders without first checking that the panels have data
+
+Before rendering, every panel's queries are run through Grafana over the same range.
+Any query error, or no data in any panel, stops the render.
 USAGE
 }
 
@@ -95,6 +99,122 @@ esac
 heading "screenshot — dashboard $UID_ARG"
 
 BASE="${GRAFANA_URL%/}"
+
+# ------------------------------------------------------------ do the panels get data?
+#
+# A render is a picture of whatever the panels returned, errors included. In window 2,
+# attempt 4 (2026-12-09) both dashboards rendered to valid PNGs with every panel in an
+# error state, because Grafana had lost its Prometheus plugin (ADR 0069), and every
+# check below the render passed. The rehearsal on 2026-12-03 had the same blind spot:
+# it proved a PNG came back, not that a panel had a series in it.
+#
+# So before rendering, each panel's queries are run through Grafana itself, with the
+# same token and the same time range: the dashboard's JSON from /api/dashboards/uid,
+# then one POST /api/ds/query per panel. That path goes through the datasource plugin,
+# which is exactly what broke. Dashboard variables are widened to match anything
+# (label=~".+") and $__rate_interval becomes 1m, so a panel is asked "is there any
+# series at all in this range", not "is there one for the value the variable would
+# have had in a browser".
+#
+#   any query errors      stop. A render would show error triangles, not the system.
+#   no panel has a point  stop. A render would show "No data" everywhere.
+#   some panels empty     warn and render. An XID panel with nothing in it is normal.
+#
+# SHOT_SKIP_DATA_CHECK=1 renders without asking, for a deliberately empty shot.
+# https://grafana.com/docs/grafana/latest/developers/http_api/data_source/#query-a-data-source
+# https://grafana.com/docs/grafana/latest/developers/http_api/dashboard/#get-dashboard-by-uid
+check_panel_data() {
+  local dash panels count title ds_uid ds_type exprs body errors points
+  local with_data=0 empty=0 failed=0 empty_titles="" failed_titles=""
+
+  if ! dash="$(curl -fsS --max-time 30 -H "Authorization: Bearer $GRAFANA_TOKEN" \
+       "$BASE/api/dashboards/uid/$UID_ARG")"; then
+    die "could not read dashboard $UID_ARG from $BASE/api/dashboards/uid. Check the uid and the token."
+  fi
+
+  # One line per panel with queries: title, datasource uid, datasource type, and a
+  # JSON array of its expressions with the variables widened. Rows nest panels, so
+  # the walk is recursive.
+  panels="$(jq -c '
+    def widen: gsub("(?<l>[A-Za-z_][A-Za-z0-9_]*)=~?\"\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?\""; "\(.l)=~\".+\"")
+             | gsub("\\$__rate_interval"; "1m") | gsub("\\$__interval"; "1m");
+    [.dashboard | .. | objects | select(has("targets") and (.targets | type == "array"))
+     | . as $p
+     | { title: ($p.title // "untitled"),
+         uid:  (($p.targets[0].datasource.uid) // ($p.datasource.uid) // ""),
+         type: (($p.targets[0].datasource.type) // ($p.datasource.type) // "prometheus"),
+         exprs: [ $p.targets[] | select(.expr? and (.expr | length > 0)) | .expr | widen ] }
+     | select(.exprs | length > 0)] | .[]' <<<"$dash")"
+
+  count="$(grep -c . <<<"$panels" || true)"
+  [ "$count" -gt 0 ] || die "dashboard $UID_ARG has no panel with a query; there is nothing to check or render."
+
+  while IFS= read -r panel; do
+    title="$(jq -r .title <<<"$panel")"
+    ds_uid="$(jq -r .uid <<<"$panel")"
+    ds_type="$(jq -r .type <<<"$panel")"
+    exprs="$(jq -c .exprs <<<"$panel")"
+
+    # A partial failure is answered 207 and a total one 400 or 500, each with a body
+    # that still carries .results; so the status code is not trusted either way, and
+    # the body is read.
+    body="$(jq -n --arg from "$FROM" --arg to "$TO" --arg uid "$ds_uid" --arg type "$ds_type" \
+      --argjson exprs "$exprs" '{
+        from: $from, to: $to,
+        queries: [ $exprs | to_entries[] | {
+          refId: ("Q" + (.key | tostring)),
+          datasource: { uid: $uid, type: $type },
+          expr: .value, range: true, instant: false,
+          intervalMs: 15000, maxDataPoints: 500 } ] }' |
+      curl -sS --max-time 60 -H "Authorization: Bearer $GRAFANA_TOKEN" \
+        -H 'Content-Type: application/json' --data-binary @- "$BASE/api/ds/query" 2>&1 || true)"
+
+    if ! jq -e '.results | type == "object"' >/dev/null 2>&1 <<<"$body"; then
+      errors="$(jq -r '.message // empty' 2>/dev/null <<<"$body" || true)"
+      errors="${errors:-$(head -c 160 <<<"$body" | tr '\n' ' ')}"
+    else
+      errors="$(jq -r '[.results[] | select(.error or ((.status // 200) >= 400)) |
+        (.error // ("status " + (.status | tostring)))] | unique | join("; ")' <<<"$body")"
+    fi
+
+    if [ -n "$errors" ]; then
+      failed=$((failed + 1))
+      failed_titles="${failed_titles:+$failed_titles, }$title"
+      check FAIL "panel data: $title" "$(head -c 160 <<<"$errors")"
+      continue
+    fi
+
+    # Points = non-null values in every column after the first (the time column) of
+    # every frame of every query.
+    points="$(jq '[.results[].frames[]? | .data.values[1:][]? | .[]? | select(. != null)] | length' <<<"$body")"
+    if [ "$points" -gt 0 ]; then
+      with_data=$((with_data + 1))
+      check PASS "panel data: $title" "$points points"
+    else
+      empty=$((empty + 1))
+      empty_titles="${empty_titles:+$empty_titles, }$title"
+      check WARN "panel data: $title" "no points in $FROM to $TO"
+    fi
+  done <<<"$panels"
+
+  if [ "$failed" -gt 0 ]; then
+    die "$failed of $count panel(s) answered with an error ($failed_titles). Not rendering: the picture would be of error triangles. Check the datasource in Grafana (Connections, Data sources, Test) and Grafana's log."
+  fi
+  if [ "$with_data" -eq 0 ]; then
+    die "none of the $count panel(s) has a single point between $FROM and $TO. Not rendering an empty dashboard. Check the range, and that the workload was running and being scraped then."
+  fi
+  if [ "$empty" -gt 0 ]; then
+    warn "$empty of $count panel(s) have no points in range ($empty_titles); rendering anyway."
+  fi
+  check PASS "panel data" "$with_data of $count panel(s) have points"
+}
+
+if [ "${SHOT_SKIP_DATA_CHECK:-0}" = "1" ]; then
+  warn "SHOT_SKIP_DATA_CHECK=1: rendering without checking that the panels have data."
+else
+  require_cmd jq
+  check_panel_data
+fi
 URL="$BASE/render/d/$UID_ARG/dashboard?orgId=1&from=$FROM&to=$TO&width=$WIDTH&height=$HEIGHT&scale=$SCALE&tz=UTC&kiosk"
 
 info "GET $BASE/render/d/$UID_ARG (${WIDTH}x${HEIGHT} at ${SCALE}x, $FROM to $TO)"

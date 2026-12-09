@@ -16,7 +16,12 @@ against it. The suite:
   carries and the one the platform charts select on;
 - renders every chart under `infra/cluster/platform/charts/` with `helm template`;
 - splits each rendered chart into single objects and puts each through
-  `kubectl apply --dry-run=server`.
+  `kubectl apply --dry-run=server`;
+- installs Grafana for real from the pinned kube-prometheus-stack chart, with the project's values
+  and dashboards and the rest of the stack switched off, then checks that the Prometheus datasource
+  plugin is still registered 90 s after start-up and that `scripts/screenshot.sh` refuses to render
+  when every panel's query fails (ADR 0069). This case needs network for the chart and the images,
+  and removes its namespace afterwards.
 
 The server-side dry run is the point. It goes through schema validation and admission on a live API
 server, so it catches what `helm template` and `kubeconform` cannot: a field the API rejects, a name
@@ -38,8 +43,9 @@ not turn the secret scan red, and deleted when `scripts/test.sh` tears down a cl
 `LLM_EKS_KUBECONFIG` overrides the location for someone who means to. `mise run lint` fails if a
 script under `scripts/` or `test/` runs kind or kubectl without exporting `KUBECONFIG` first.
 
-`suite.sh` is the exception and does not set it: it creates nothing, it only reads the current
-context, and being pointable at a cluster you already have is the reason it is a separate file.
+`suite.sh` is the exception and does not set it: it only uses the current context, and being
+pointable at a cluster you already have is the reason it is a separate file. Apart from the Grafana
+case, which installs into its own namespace and removes it, it creates nothing.
 
 ## What it does not cover
 

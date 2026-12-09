@@ -84,17 +84,34 @@ grafana:
   nodeSelector:
     "${system_label_key}": "${system_label_value}"
 
+  # Measured in kind with the settings below (2026-12-09): 307-317 MiB working set at
+  # idle, 566 MiB peak while rendering both project dashboards at scale 2. The old
+  # 384Mi limit was OOMKilled by one render. A render with real series moves more data
+  # than the empty kind dashboards did, hence the headroom. ADR 0069.
   resources:
     requests:
       cpu: 100m
-      memory: 192Mi
-    limits:
       memory: 384Mi
+    limits:
+      memory: 1Gi
 
   # No persistence. Dashboards are provisioned from ConfigMaps and the datasource
   # from the chart, so there is nothing in Grafana's database worth an EBS volume.
   persistence:
     enabled: false
+
+  # Grafana 13 starts a background installer that updates "preinstalled" plugins
+  # from grafana.com, the Prometheus datasource among them. In the distroless image
+  # with a read-only root filesystem it unloads the bundled Prometheus plugin, fails
+  # to replace it (unlinkat .../plugins-bundled/prometheus: read-only file system),
+  # and every panel then fails with plugin.notRegistered. Window 2, attempt 4 rendered
+  # two empty dashboards that way. With preinstall off, Grafana uses the plugin
+  # versions bundled in the pinned image and downloads nothing at runtime. ADR 0069.
+  # https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/#preinstall_disabled
+  grafana.ini:
+    plugins:
+      preinstall_disabled: true
+      preinstall_auto_update: false
 
 # ------------------------------------------------------------------- exporters
 
