@@ -4,8 +4,9 @@
 # pointed at a real one.
 #
 # It requires a working kubectl context and nothing else. It creates namespaces and
-# renders manifests; it applies nothing for real. Every apply is a server-side dry
-# run, which is the interesting kind: it goes through admission and schema validation
+# renders manifests; apart from the Grafana case below, which installs into a namespace
+# of its own and removes it, it applies nothing for real. Every chart apply is a
+# server-side dry run, which is the interesting kind: it goes through admission and schema validation
 # on a live API server, so it catches the things `helm template` and kubeconform
 # cannot — a field the API rejects, a name that is too long, an immutable field set.
 #
@@ -128,6 +129,153 @@ else
       check FAIL "server dry-run $name" "$failed rejected, $applied validated, $skipped skipped"
     fi
   done
+fi
+
+# ------------------------------------------------------------------ grafana
+#
+# A real Grafana from the pinned kube-prometheus-stack, with the project's own values
+# file and dashboards, and nothing else of the stack. Two regressions are checked
+# against it (ADR 0069):
+#
+#   1. Grafana keeps its Prometheus datasource plugin. In window 2, attempt 4 the
+#      background plugin installer unloaded it, failed to replace it on the read-only
+#      root filesystem, and every panel answered plugin.notRegistered. That happens
+#      within a minute of start-up, so the check waits past it.
+#   2. `mise run screenshot` refuses to render when the panels' queries fail. The
+#      datasource here points at a Prometheus that does not exist, so every query
+#      errors, which is the shape of the window 2 failure as the script sees it.
+#
+# Needs network: the chart comes from its repository and the images from Docker Hub.
+GRAFANA_NS="$NAMESPACE-grafana"
+GRAFANA_RELEASE="llm-eks-test"
+GF_PF_PID=""
+
+grafana_cleanup() {
+  [ -n "$GF_PF_PID" ] && kill "$GF_PF_PID" 2>/dev/null || true
+  helm uninstall "$GRAFANA_RELEASE" -n "$GRAFANA_NS" --wait=false >/dev/null 2>&1 || true
+  kubectl delete namespace "$GRAFANA_NS" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+}
+
+grafana_case() {
+  local kps repo chart version values pw port gf sa token code out rc
+
+  kps="$("$REPO_ROOT/scripts/charts.sh" list 2>/dev/null | awk -F'\t' '$1 == "kube_prometheus_stack"')"
+  if [ -z "$kps" ]; then
+    check FAIL "grafana: chart version" "scripts/charts.sh list has no kube_prometheus_stack"
+    return
+  fi
+  IFS=$'\t' read -r _ repo chart version <<<"$kps"
+
+  # The values file is a Terraform template. Its placeholders get the same values the
+  # platform module passes, as far as Grafana is concerned; anything left over fails.
+  # The ${...} are Terraform's, literals to the shell, hence SC2016.
+  values="$WORK_DIR/kps-values.yaml"
+  # shellcheck disable=SC2016
+  sed -e 's/\${prometheus_retention}/24h/' \
+      -e 's/\${prometheus_storage_size}/1Gi/' \
+      -e 's|\${system_label_key}|llm-eks.io/role|g' \
+      -e 's/\${system_label_value}/system/g' \
+      -e 's/\${grafana_admin_secret_name}/grafana-admin/' \
+      -e 's/\${grafana_admin_user_key}/admin-user/' \
+      -e 's/\${grafana_admin_pass_key}/admin-password/' \
+      -e 's/\${image_renderer_tag}/unused/' \
+      "$REPO_ROOT/infra/cluster/platform/values/kube-prometheus-stack.yaml" >"$values"
+  # shellcheck disable=SC2016
+  if grep -q '\${' "$values"; then
+    check FAIL "grafana: values" "unrendered placeholder: $(grep -o '\${[a-z_]*}' "$values" | head -n 1)"
+    return
+  fi
+
+  kubectl create namespace "$GRAFANA_NS" >/dev/null 2>&1 || true
+  # `|| true`: head closing the pipe early is SIGPIPE to tr, which pipefail would report.
+  pw="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 || true)"
+  kubectl -n "$GRAFANA_NS" create secret generic grafana-admin \
+    --from-literal=admin-user=admin --from-literal=admin-password="$pw" >/dev/null
+  local d
+  for d in "$REPO_ROOT"/infra/cluster/platform/dashboards/*.json; do
+    kubectl -n "$GRAFANA_NS" create configmap "dashboard-$(basename "$d" .json)" \
+      --from-file="$(basename "$d")=$d" --dry-run=client -o yaml |
+      kubectl label --local -f - grafana_dashboard=1 -o yaml |
+      kubectl apply -f - >/dev/null
+  done
+
+  if ! helm install "$GRAFANA_RELEASE" "$chart" --repo "$repo" --version "$version" \
+       --namespace "$GRAFANA_NS" -f "$values" \
+       --set prometheus.enabled=false --set alertmanager.enabled=false \
+       --set prometheusOperator.enabled=false --set kubeStateMetrics.enabled=false \
+       --set nodeExporter.enabled=false --set defaultRules.create=false \
+       --set grafana.defaultDashboardsEnabled=false --set grafana.imageRenderer.enabled=false \
+       --set grafana.serviceMonitor.enabled=false \
+       --set kubeApiServer.enabled=false --set kubelet.enabled=false \
+       --set kubeControllerManager.enabled=false --set coreDns.enabled=false \
+       --set kubeEtcd.enabled=false --set kubeScheduler.enabled=false \
+       --set kubeProxy.enabled=false \
+       --wait --timeout 10m >"$WORK_DIR/grafana-install.out" 2>&1; then
+    check FAIL "grafana: install $chart $version" "$(tail -c 200 "$WORK_DIR/grafana-install.out" | tr '\n' ' ')"
+    return
+  fi
+  check PASS "grafana: install $chart $version" "project values, Grafana only"
+
+  kubectl -n "$GRAFANA_NS" port-forward "svc/$GRAFANA_RELEASE-grafana" :80 >"$WORK_DIR/gf-pf.out" 2>&1 &
+  GF_PF_PID=$!
+  port=""
+  for _ in $(seq 1 30); do
+    port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p' "$WORK_DIR/gf-pf.out" | head -n 1)"
+    [ -n "$port" ] && curl -fs -o /dev/null "http://127.0.0.1:$port/api/health" && break
+    sleep 2
+  done
+  gf="http://127.0.0.1:$port"
+  if [ -z "$port" ] || ! curl -fs -o /dev/null "$gf/api/health"; then
+    check FAIL "grafana: reachable" "port-forward did not come up: $(tail -c 160 "$WORK_DIR/gf-pf.out" | tr '\n' ' ')"
+    return
+  fi
+
+  # The installer starts 15-40 s after Grafana; on 2026-12-09 it had unloaded the
+  # plugin within 40 s. 90 s is past that with room to spare.
+  sleep 90
+  code="$(curl -s -o /dev/null -w '%{http_code}' -u "admin:$pw" "$gf/api/plugins/prometheus/settings")"
+  if [ "$code" = "200" ] &&
+     ! kubectl -n "$GRAFANA_NS" logs "deploy/$GRAFANA_RELEASE-grafana" -c grafana 2>/dev/null |
+       grep -q 'Failed to install plugin'; then
+    check PASS "grafana: prometheus plugin registered" "after 90 s, no failed plugin install in the log"
+  else
+    check FAIL "grafana: prometheus plugin registered" "settings answered $code; see the grafana container log for 'Failed to install plugin'"
+  fi
+
+  # A Viewer token, the same kind `mise run screenshot` is documented to use. The
+  # dashboards arrive through the sidecar, so wait for one.
+  sa="$(curl -fs -u "admin:$pw" -H 'Content-Type: application/json' \
+        -d "{\"name\":\"suite-$(date +%s)\",\"role\":\"Viewer\"}" "$gf/api/serviceaccounts" | jq -r .id)"
+  token="$(curl -fs -u "admin:$pw" -H 'Content-Type: application/json' \
+        -d "{\"name\":\"suite-$(date +%s)\"}" "$gf/api/serviceaccounts/$sa/tokens" | jq -r .key)"
+  for _ in $(seq 1 30); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+      "$gf/api/dashboards/uid/llm-eks-inference")"
+    [ "$code" = "200" ] && break
+    sleep 2
+  done
+  if [ "$code" != "200" ]; then
+    check FAIL "grafana: dashboards provisioned" "llm-eks-inference answered $code to a Viewer token"
+    return
+  fi
+  check PASS "grafana: dashboards provisioned" "llm-eks-inference readable with a Viewer token"
+
+  out="$WORK_DIR/should-not-exist.png"
+  rc=0
+  GRAFANA_URL="$gf" GRAFANA_TOKEN="$token" "$REPO_ROOT/scripts/screenshot.sh" \
+    llm-eks-inference "$out" now-15m now >"$WORK_DIR/shot.out" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ] && [ ! -e "$out" ] && grep -q 'answered with an error' "$WORK_DIR/shot.out"; then
+    check PASS "screenshot refuses failing panels" "exit $rc, no PNG written"
+  else
+    check FAIL "screenshot refuses failing panels" "exit $rc, png $([ -e "$out" ] && echo written || echo absent); $(tail -c 160 "$WORK_DIR/shot.out" | tr '\n' ' ')"
+  fi
+}
+
+if command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  grafana_case
+  grafana_cleanup
+else
+  check FAIL "grafana" "curl and jq are required for the Grafana case"
 fi
 
 # ------------------------------------------------------------------ cleanup

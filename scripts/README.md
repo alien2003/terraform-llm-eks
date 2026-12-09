@@ -421,6 +421,12 @@ refuses to write anywhere inside `repo/` or a `wiki/` clone: a render goes to
 `materials/screenshots/<phase>/` first, gets checked for account identifiers, and is copied across
 only after the author has looked at it. It prints the shot list row to add afterwards.
 
+Before it renders, it runs every panel's queries through Grafana's own `/api/ds/query` with the same
+token and range, variables widened to match anything. Any query error stops it, and so does a
+dashboard with no point in any panel; a few empty panels are a warning. A valid PNG of error
+triangles is what window 2, attempt 4 produced, and nothing checked for it (ADR 0069).
+`SHOT_SKIP_DATA_CHECK=1` renders without the check, for a deliberately empty shot.
+
 ### wiki-sync.sh
 
 Publishes `docs/` into the wiki clone. Targets `master`, which is what GitHub wikis serve; pushing
