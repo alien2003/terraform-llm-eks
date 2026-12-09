@@ -27,6 +27,12 @@ The server-side dry run is the point. It goes through schema validation and admi
 server, so it catches what `helm template` and `kubeconform` cannot: a field the API rejects, a name
 that is too long, an immutable field set on an object that already exists.
 
+After the suite, on a cluster it created itself, `scripts/test.sh` runs `drain.sh`: the window-down drain
+from `scripts/lib/drain.sh` against the real CRDs of the pinned Karpenter and KEDA charts and the project's
+nodepools and inference charts. It checks that vLLM is paused and scaled to zero and every NodePool closed
+before the NodeClaims are deleted (ADR 0066, addendum). It installs cluster-scoped CRDs, which is why it
+does not run against a cluster you pointed it at.
+
 ## Where the kubeconfig goes
 
 `scripts/test.sh` exports `KUBECONFIG=test/.kube/config` before it runs kind, and creates the

@@ -59,43 +59,10 @@ else
   warn "opened with 'mise run up'. Destroying and auditing anyway, which is harmless."
 fi
 
-# drain_karpenter_nodes — delete every NodeClaim and wait for them to be gone,
-# while the cluster, its NAT gateway and the Karpenter controller are all still up.
-#
-# The nodepools release cannot uninstall until its EC2NodeClass and NodePool lose
-# Karpenter's termination finalizers, and those go only when every node they
-# launched has terminated. In window 1, attempt 6 (2026-11-30) the GPU node was
-# still draining when Helm's per-operation timeout ran out and the platform destroy
-# failed (ADR 0066). Deleting the NodeClaims first makes Karpenter terminate its
-# nodes now, so the uninstall finds nothing to wait for.
-#
-# Best effort: no kubectl, no kubeconfig or an unreachable cluster skips it, and a
-# drain that runs out of time is a warning. The destroy and the audit still decide.
-# https://github.com/aws/karpenter-provider-aws/blob/main/designs/termination.md
-drain_karpenter_nodes() {
-  local deadline count
-  command -v kubectl >/dev/null 2>&1 || return 0
-  [ -s "$WINDOW_KUBECONFIG" ] || return 0
-  if ! count="$(kubectl --kubeconfig "$WINDOW_KUBECONFIG" --request-timeout=20s \
-       get nodeclaims --no-headers 2>/dev/null | wc -l)"; then
-    return 0
-  fi
-  [ "$count" -gt 0 ] || return 0
-  info "--- draining $count Karpenter NodeClaim(s) before the platform destroy"
-  kubectl --kubeconfig "$WINDOW_KUBECONFIG" --request-timeout=20s \
-    delete nodeclaims --all --wait=false >/dev/null 2>&1 || true
-  deadline=$(($(date +%s) + 600))
-  while [ "$(date +%s)" -lt "$deadline" ]; do
-    count="$(kubectl --kubeconfig "$WINDOW_KUBECONFIG" --request-timeout=20s \
-      get nodeclaims --no-headers 2>/dev/null | wc -l)" || count=1
-    if [ "$count" -eq 0 ]; then
-      check PASS "Karpenter nodes drained" "no NodeClaims left"
-      return 0
-    fi
-    sleep 15
-  done
-  warn "NodeClaims still present after 10 minutes; continuing to the destroy."
-}
+# drain_karpenter_nodes lives in scripts/lib/drain.sh, so test/drain.sh can run the
+# same code against a kind cluster (ADR 0066 and its addendum).
+# shellcheck source=scripts/lib/drain.sh
+. "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/drain.sh"
 
 # delete_leaked_cni_enis — remove network interfaces the VPC CNI created on a node
 # that is gone, in the cluster stack's VPC only, before the network is destroyed.
