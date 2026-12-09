@@ -162,6 +162,36 @@ ec2_resource_gone() {
   [[ "$err" =~ \(Invalid[A-Za-z]+\.NotFound\) ]]
 }
 
+# eks_resource_gone <region> <arn> — the same question for an EKS Pod Identity
+# association. Its ARN is podidentityassociation/<cluster>/<association-id>, and it
+# exists only inside its cluster. In window 2, attempt 3 (2026-12-08) the sweeper
+# deleted the cluster under three associations; the tagging API still listed all three
+# the next day and held the audit dirty (ADR 0068).
+#
+# One-sided like the EC2 check: only ResourceNotFoundException (HTTP 404, "No cluster
+# found" or no such association) makes it gone. Success, AccessDenied, throttling, a
+# server error or any other EKS type leave it an orphan.
+# https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribePodIdentityAssociation.html
+eks_resource_gone() {
+  local region="$1" arn="$2" resource rest cluster id err
+  case "$arn" in arn:*:eks:*:podidentityassociation/*/*) ;; *) return 1 ;; esac
+  resource="${arn##*:}"
+  rest="${resource#podidentityassociation/}"
+  cluster="${rest%%/*}"
+  id="${rest#*/}"
+  [ -n "$cluster" ] && [ -n "$id" ] && [ "$id" != "$rest" ] || return 1
+  if err="$(aws_ro eks describe-pod-identity-association --cluster-name "$cluster" \
+       --association-id "$id" --region "$region" --output json 2>&1 >/dev/null)"; then
+    return 1
+  fi
+  [[ "$err" =~ \(ResourceNotFoundException\) ]]
+}
+
+# resource_gone <region> <arn> — true only when the owning API says the record is gone.
+resource_gone() {
+  ec2_resource_gone "$1" "$2" || eks_resource_gone "$1" "$2"
+}
+
 heading "audit — $(date -u '+%Y-%m-%d %H:%M:%SZ')"
 
 if ! aws_available; then
@@ -453,8 +483,8 @@ for region in $REGIONS; do
             *:instance/*|*:volume/*|*:natgateway/*|*:loadbalancer/*|*:cluster/*|*:nodegroup/*|*:vpc-endpoint/*)
               ;;
             *)
-              if ec2_resource_gone "$region" "$arn"; then
-                check WARN "stale tagging entry" "$arn — the tagging API still lists it, EC2 says it is gone"
+              if resource_gone "$region" "$arn"; then
+                check WARN "stale tagging entry" "$arn — the tagging API still lists it, its own API says it is gone"
               else
                 check FAIL "cluster-stack leftover" "$arn"
                 orphan "$region" cluster-leftover "${arn##*:}" "$arn"
@@ -463,8 +493,8 @@ for region in $REGIONS; do
           esac
           ;;
         *)
-          if ec2_resource_gone "$region" "$arn"; then
-            check WARN "stale tagging entry" "$arn — the tagging API still lists it, EC2 says it is gone"
+          if resource_gone "$region" "$arn"; then
+            check WARN "stale tagging entry" "$arn — the tagging API still lists it, its own API says it is gone"
           elif [ "$stack" = "-" ]; then
             check FAIL "unattributed resource" "$arn has Project but no Stack tag"
             orphan "$region" unattributed "${arn##*:}" "$arn"
