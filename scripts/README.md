@@ -414,6 +414,12 @@ Records `scripts/demo.tape` with vhs. The tape shows `mise tasks` and `mise run 
 that touches AWS, for two reasons: it would fail on a machine with no credentials, and on a machine
 with them it would put an account id into a picture destined for a public README.
 
+The tape waits for the prompt after `mise run lint` instead of sleeping a fixed time; a fixed 60 s
+ended the GIF at terraform init, about a third of the way through. vhs writes the frames, and
+`demo.sh` encodes the GIF itself in two ffmpeg passes, because vhs's own one-pass encode held every
+frame in memory (2.4 GiB for this tape) and got the session OOM-killed. On a shared machine run it
+under a cap: `systemd-run --user --scope -p MemoryMax=2500M -p MemorySwapMax=0 mise run demo`.
+
 ### screenshot.sh
 
 Renders a Grafana dashboard to PNG through the image renderer, with a service account token. It
