@@ -38,9 +38,9 @@ whenever its state is not empty:
 
 `test/dead-cluster.sh` runs it against stubbed `aws_ro` and `terraform` with the attempt-3 shape of state:
 cluster gone, cluster present, AccessDenied, throttling, a second run with nothing left, unreadable state,
-and a failing `state rm`. It runs in `mise run lint` and in the CI job `window-down units`. A version that
-matched on names instead of types fails the first case, because the fixture has AWS objects whose names
-contain `kubernetes` and `helm_release`.
+and a failing `state rm`. It runs in `mise run lint` and in the CI job `window script units` (named
+`window-down units` until ADR 0072). A version that matched on names instead of types fails the first
+case, because the fixture has AWS objects whose names contain `kubernetes` and `helm_release`.
 
 ## Consequences
 

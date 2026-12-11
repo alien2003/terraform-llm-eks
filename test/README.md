@@ -34,7 +34,8 @@ before the NodeClaims are deleted (ADR 0066, addendum). It installs cluster-scop
 does not run against a cluster you pointed it at.
 
 `dead-cluster.sh` needs no cluster at all and runs from `mise run lint`, not from here: it tests
-window-down's cleanup after a kill against stubbed `aws` and `terraform` (ADR 0070).
+window-down's cleanup after a kill against stubbed `aws` and `terraform` (ADR 0070). `spot-drill.sh`
+likewise tests the Spot interruption drill's message and target checks (ADR 0072).
 
 ## Where the kubeconfig goes
 
