@@ -273,6 +273,14 @@ in window 0 and destroyed with the admin profile in the final window.
 every file against its published hash, and uploads it to the weights bucket from inside a window.
 `fetch` and `verify` make no AWS call and can run any time. ADR 0059.
 
+### spot-drill.sh
+
+Window 3's Spot interruption drill, run by hand inside an open window and not a mise task.
+`warn <instance id>` puts an EC2 Spot Instance Interruption Warning on Karpenter's interruption
+queue, so Karpenter drains and replaces the node as it would for a real one; `terminate <instance id>`
+terminates it with no warning. It refuses unless a window timer is armed and the instance is a
+running Spot instance of the GPU NodePool with the project tag. ADR 0072.
+
 ### window-down.sh
 
 Destroys `infra/cluster` and nothing else. Not the reverse of the apply order, deliberately:

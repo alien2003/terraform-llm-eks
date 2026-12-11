@@ -320,11 +320,12 @@ fi
 
 # ------------------------------------------------------------------ shell units
 #
-# Functions window-down runs, tested against stubs: no cloud, no cluster.
+# Functions the window scripts run, tested against stubs: no cloud, no cluster.
 
 heading "shell units"
 
 step "dead-cluster state cleanup (ADR 0070)" "$REPO_ROOT/test/dead-cluster.sh"
+step "spot interruption drill (ADR 0072)" "$REPO_ROOT/test/spot-drill.sh"
 
 # ------------------------------------------------------------------ house rules
 #
