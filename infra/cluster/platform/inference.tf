@@ -18,6 +18,7 @@ resource "helm_release" "inference" {
       model_id                   = var.model_id
       model_max_len              = var.model_max_len
       gpu_memory_utilization     = var.gpu_memory_utilization
+      quantization               = var.vllm_quantization
       weights_bucket             = var.weights_bucket_name
       model_prefix               = local.model_prefix
       weights_sync_image         = var.weights_sync_image

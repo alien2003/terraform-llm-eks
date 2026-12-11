@@ -144,6 +144,10 @@ spec:
             - {{ .Values.model.maxNumSeqs | quote }}
             - --gpu-memory-utilization
             - {{ .Values.model.gpuMemoryUtilization | quote }}
+            {{- with .Values.model.quantization }}
+            - --quantization
+            - {{ . | quote }}
+            {{- end }}
             {{- with .Values.model.cudagraphMode }}
             - --compilation-config
             - {{ dict "cudagraph_mode" . | toJson | quote }}

@@ -32,6 +32,9 @@ model:
   # one until the startup probe killed it, six times (ADR 0063).
   # https://docs.vllm.ai/en/stable/design/cuda_graphs/
   cudagraphMode: PIECEWISE
+  # Passed as --quantization when set. Empty serves the weights as stored.
+  # "fp8_per_tensor" is online FP8 on the FP16 weights (ADR 0071).
+  quantization: ""
 
 weights:
   # s3://<bucket>/<prefix>. Synced once per pod start by an init container using
