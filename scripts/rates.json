@@ -143,10 +143,10 @@
       "max_quantity": 2,
       "ceiling_source": "infra/cluster/platform inference_max_replicas 2, whose own description is 'One replica per GPU node'; gpu_nodepool_cpu_limit 8 holds the pool to the same two g6.xlarge",
       "gpu_only": true,
-      "usd_per_hour": 0.8978,
+      "usd_per_hour": 0.9064,
       "source_url": "aws ec2 describe-spot-price-history --region us-east-1 --instance-types g6.xlarge g6.2xlarge --product-descriptions Linux/UNIX --start-time <now minus 7 days>",
-      "sourced_on": "2026-12-10",
-      "note": "The highest Spot price either whitelisted GPU type reached in any us-east-1 AZ over the 7 days to 2026-12-10: g6.2xlarge in use1-az1 at 0.8978 (2026-12-10 03:00Z), above the previous line, 0.8950 (use1-az1, 7 days to 2026-12-09), raised before window 2's fifth attempt; 0.8857, 0.8744, 0.8721 and 0.8407 before that. g6.xlarge peaked at 0.7517 (use1-az2). Pricing every GPU node at the g6.2xlarge peak overstates the bill and never understates it, whichever type Karpenter picks. max_quantity 2 at this rate also overstates the true ceiling, since the 8 vCPU G and VT Spot quota allows two g6.xlarge or one g6.2xlarge, never two g6.2xlarge. Spot prices move; re-read before each window."
+      "sourced_on": "2026-12-11",
+      "note": "The highest Spot price either whitelisted GPU type reached in any us-east-1 AZ over the 7 days to 2026-12-11: g6.2xlarge in use1-az1 at 0.9064 (2026-12-11 10:00Z), above the previous line, 0.8978 (use1-az1, 7 days to 2026-12-10), raised before window 3; 0.8950, 0.8857, 0.8744, 0.8721 and 0.8407 before that. g6.xlarge peaked at 0.7572 (use1-az2). Pricing every GPU node at the g6.2xlarge peak overstates the bill and never understates it, whichever type Karpenter picks. max_quantity 2 at this rate also overstates the true ceiling, since the 8 vCPU G and VT Spot quota allows two g6.xlarge or one g6.2xlarge, never two g6.2xlarge. Spot prices move; re-read before each window."
     },
     "gpu_node_ebs": {
       "description": "Root volume for the GPU node, gp3, converted from the per GB month price",
