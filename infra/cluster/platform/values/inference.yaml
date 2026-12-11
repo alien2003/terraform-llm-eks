@@ -13,6 +13,7 @@ model:
   id: "${model_id}"
   maxLen: ${model_max_len}
   gpuMemoryUtilization: "${gpu_memory_utilization}"
+  quantization: "${quantization}"
 
 weights:
   bucket: "${weights_bucket}"

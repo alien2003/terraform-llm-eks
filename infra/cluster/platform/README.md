@@ -194,6 +194,11 @@ plus KV cache have to fit in the accelerator, and how much room is left on the s
 GPU type is an open question in `STATE.md` that only a window can answer. Nothing in this repository
 claims a figure for it.
 
+`vllm_quantization` is empty by default. Set to `fp8_per_tensor` (from the root stack, usually as
+`TF_VAR_vllm_quantization` on a second `mise run up` inside the window) it makes vLLM quantize the
+same FP16 weights to FP8 at load. It is the only value accepted, because it is the only one checked
+against the pinned image. ADR 0071.
+
 ## Dashboards
 
 `dashboards/gpu.json` and `dashboards/inference.json` become labelled ConfigMaps that the Grafana

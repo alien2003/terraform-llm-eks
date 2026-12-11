@@ -369,6 +369,12 @@ variable "gpu_memory_utilization" {
   default     = "0.90"
 }
 
+variable "vllm_quantization" {
+  description = "Online quantization method passed to vLLM as --quantization; empty for none. Validated by the root stack (ADR 0071)."
+  type        = string
+  default     = ""
+}
+
 variable "inference_service_port" {
   description = "Port the inference Service listens on. vLLM's OpenAI-compatible server serves both the API and /metrics on it."
   type        = number

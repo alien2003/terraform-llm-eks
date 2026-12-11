@@ -364,6 +364,27 @@ variable "grafana_admin_secret_arn" {
   }
 }
 
+variable "vllm_quantization" {
+  description = <<-EOT
+    Online quantization vLLM applies to the FP16 weights at load, passed as
+    --quantization. Empty, the default, serves the weights as they are.
+    "fp8_per_tensor" quantizes every linear layer except lm_head to FP8 with
+    per-tensor scales and dynamic activation scales; the L4 (SM 8.9) runs it as
+    W8A8. The value is the one the pinned vLLM 0.28.0 image registers as an online
+    shorthand, read from the image's quantization registry because its CLI does not
+    start without a GPU. Inside a window it is switched by re-running `mise run up`
+    with TF_VAR_vllm_quantization set (ADR 0071).
+    https://docs.vllm.ai/en/stable/features/quantization/
+  EOT
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = contains(["", "fp8_per_tensor"], var.vllm_quantization)
+    error_message = "vllm_quantization is empty or fp8_per_tensor. Any other method has not been checked against the pinned vLLM image; see ADR 0071."
+  }
+}
+
 # ------------------------------------------------------------------ identities
 
 variable "operator_role_name" {
