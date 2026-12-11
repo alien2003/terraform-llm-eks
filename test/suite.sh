@@ -278,6 +278,48 @@ else
   check FAIL "grafana" "curl and jq are required for the Grafana case"
 fi
 
+# ------------------------------------------------------------------ probe
+#
+# bench/probe.yaml, run for real (ADR 0073): the pod starts under the system-node
+# selector and its security context, and every line it prints is JSON with the four
+# fields the drill timeline is built from. There is no vLLM here, so every answer
+# is "000"; that is the shape of an outage, which is the case that matters.
+probe_case() {
+  local ns="$NAMESPACE-probe" lines=0 _
+  kubectl create namespace "$ns" >/dev/null 2>&1 || true
+  sed -e "s/namespace: inference/namespace: $ns/" \
+      -e "s|http://vllm.inference.svc.cluster.local:8000|http://vllm.$ns.svc.cluster.local:8000|" \
+      "$REPO_ROOT/bench/probe.yaml" | kubectl apply -f - >/dev/null
+  if ! kubectl -n "$ns" wait --for=condition=Ready pod/llm-eks-probe --timeout=180s >/dev/null 2>&1; then
+    check FAIL "probe: running" "$(kubectl -n "$ns" get pod llm-eks-probe --no-headers 2>&1 | tr -s ' ')"
+    kubectl delete namespace "$ns" --wait=false >/dev/null 2>&1 || true
+    return
+  fi
+  check PASS "probe: running" "on a llm-eks.io/role=system node"
+  for _ in $(seq 1 30); do
+    lines="$(kubectl -n "$ns" logs pod/llm-eks-probe 2>/dev/null | wc -l)"
+    [ "$lines" -ge 4 ] && break
+    sleep 2
+  done
+  if [ "$lines" -ge 4 ] &&
+     kubectl -n "$ns" logs pod/llm-eks-probe | jq -e -s 'length >= 4 and all(.[];
+       (.time | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$"))
+       and (.endpoint == "models" or .endpoint == "completions")
+       and (.code | type == "string") and (.seconds | type == "number"))
+       and any(.[]; .endpoint == "completions") and all(.[]; .code == "000")' >/dev/null; then
+    check PASS "probe: output" "$lines JSON lines, models and completions, 000 with no server"
+  else
+    check FAIL "probe: output" "$(kubectl -n "$ns" logs pod/llm-eks-probe --tail=2 2>&1 | tr '\n' ' ')"
+  fi
+  kubectl delete namespace "$ns" --wait=false >/dev/null 2>&1 || true
+}
+
+if command -v jq >/dev/null 2>&1; then
+  probe_case
+else
+  check FAIL "probe" "jq is required for the probe case"
+fi
+
 # ------------------------------------------------------------------ cleanup
 
 kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=false >/dev/null 2>&1 || true

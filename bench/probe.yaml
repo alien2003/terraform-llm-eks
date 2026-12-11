@@ -1,0 +1,79 @@
+# The availability probe for window 3's Spot interruption drill (ADR 0073).
+#
+# One pod on a system node, asking the inference Service every 2 s for /v1/models
+# and for a one-token completion, and printing one JSON line per request:
+#
+#   {"time":"2026-12-11T12:00:00Z","endpoint":"completions","code":"200","seconds":0.412}
+#
+# code is curl's %{http_code}, a string so that "000" (no HTTP answer at all:
+# refused, reset, timed out, no DNS) stays readable. It runs inside the cluster on
+# purpose: a kubectl port-forward is bound to one pod and dies with it, so a k6 run
+# through one records the port-forward breaking rather than the Service recovering.
+#
+#   kubectl apply -f bench/probe.yaml
+#   kubectl -n inference logs pod/llm-eks-probe > ../materials/measurements/<file>.jsonl
+#   kubectl delete -f bench/probe.yaml
+#
+# The system nodes are on-demand and are not touched by the drill, so the probe
+# outlives the GPU node it is measuring. `mise run down` removes it with the
+# namespace if it is left behind.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: llm-eks-probe
+  namespace: inference
+  labels:
+    app.kubernetes.io/name: llm-eks-probe
+    app.kubernetes.io/part-of: terraform-llm-eks
+spec:
+  nodeSelector:
+    llm-eks.io/role: system
+  restartPolicy: Always
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      # curlimages/curl 8.17.0, multi-arch index digest, read 2026-12-11.
+      image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+      env:
+        - name: PROBE_BASE_URL
+          value: http://vllm.inference.svc.cluster.local:8000
+        - name: PROBE_MODEL
+          value: Qwen/Qwen2.5-7B-Instruct
+        - name: PROBE_INTERVAL
+          value: "2"
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          set -u
+          line() {
+            printf '{"time":"%s","endpoint":"%s","code":"%s","seconds":%s}\n' "$1" "$2" "${3% *}" "${3#* }"
+          }
+          while :; do
+            t=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            r=$(curl -s -o /dev/null -m 5 -w '%{http_code} %{time_total}' "$PROBE_BASE_URL/v1/models")
+            line "$t" models "$r"
+            t=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            r=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{time_total}' \
+              -H 'Content-Type: application/json' \
+              -d "{\"model\":\"$PROBE_MODEL\",\"prompt\":\"ping\",\"max_tokens\":1}" \
+              "$PROBE_BASE_URL/v1/completions")
+            line "$t" completions "$r"
+            sleep "$PROBE_INTERVAL"
+          done
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]

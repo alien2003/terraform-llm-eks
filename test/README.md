@@ -22,6 +22,8 @@ against it. The suite:
   plugin is still registered 90 s after start-up and that `scripts/screenshot.sh` refuses to render
   when every panel's query fails (ADR 0069). This case needs network for the chart and the images,
   and removes its namespace afterwards.
+- runs `bench/probe.yaml` in its own namespace against a Service that does not exist and checks
+  every line it prints is JSON with time, endpoint, code and seconds (ADR 0073).
 
 The server-side dry run is the point. It goes through schema validation and admission on a live API
 server, so it catches what `helm template` and `kubeconform` cannot: a field the API rejects, a name
