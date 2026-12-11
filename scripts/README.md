@@ -285,6 +285,11 @@ Destroy, then audit, then disarm — and the disarm only happens inside a branch
 audit's exit status. If the audit is dirty the timer stays armed and the script says so at length.
 There is no flag to skip the audit and no flag to force the disarm. ADR 0052.
 
+If the window was ended by its timer, the cluster may already be gone while the state still lists
+the helm releases and namespaces that lived in it. Before the destroy, `down` asks EKS whether the
+cluster exists; only on `ResourceNotFoundException` does it `terraform state rm` the `helm_release`,
+`kubernetes_*` and `kubectl_*` addresses, then destroys the rest as usual. ADR 0070.
+
 It prints the `materials/costs/windows.md` entry for the author to paste. It does not write it: a
 cost record written by the thing being measured is not a cost record.
 

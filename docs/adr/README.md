@@ -18,6 +18,7 @@ Numbers are grouped by subject:
 | 0040 to 0049 | The platform layer |
 | 0050 to 0059 | Scripts, tasks and the test suite |
 | 0060 to 0069 | Scripts, tasks and the test suite, continued |
+| 0070 to 0079 | Scripts, tasks and the test suite, continued |
 
 Gaps in the numbering are normal. A number is never reused, so a record that was written and then dropped
 leaves a hole, and the hole is more honest than renumbering everything after it.

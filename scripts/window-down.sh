@@ -63,6 +63,10 @@ fi
 # same code against a kind cluster (ADR 0066 and its addendum).
 # shellcheck source=scripts/lib/drain.sh
 . "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/drain.sh"
+# forget_dead_cluster_objects lives in scripts/lib/dead-cluster.sh, so
+# test/dead-cluster.sh can run it against stubs (ADR 0070).
+# shellcheck source=scripts/lib/dead-cluster.sh
+. "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/dead-cluster.sh"
 
 # delete_leaked_cni_enis — remove network interfaces the VPC CNI created on a node
 # that is gone, in the cluster stack's VPC only, before the network is destroyed.
@@ -161,6 +165,18 @@ for stack in $DESTROY_STACKS; do
     if ! state="$(terraform -chdir="$dir" state list 2>/dev/null)"; then
       state=""
     fi
+    # After a kill the cluster can be gone with its helm and kubernetes objects
+    # still in state, and the destroy cannot refresh them (ADR 0070).
+    if [ -n "$state" ]; then
+      cluster_name="$(terraform -chdir="$dir" output -raw cluster_name 2>/dev/null || true)"
+      if ! forget_dead_cluster_objects "$dir" "${cluster_name:-$NAME_PREFIX}"; then
+        destroy_failed=1
+        continue
+      fi
+      if [ "$DEAD_CLUSTER" -eq 1 ]; then
+        state="$(terraform -chdir="$dir" state list 2>/dev/null || true)"
+      fi
+    fi
     if grep -q '^module\.platform\[' <<<"$state"; then
       platform_in_state=1
       secret_arn="$(aws_ro secretsmanager describe-secret --secret-id "$GRAFANA_SECRET_NAME" \
@@ -183,7 +199,11 @@ for stack in $DESTROY_STACKS; do
   # out its deadline (ADR 0060). A targeted destroy of module.platform keeps the
   # network, the cluster and Karpenter's IAM in place until the platform is gone.
   if [ "$platform_in_state" -eq 1 ]; then
-    drain_karpenter_nodes
+    if [ "$DEAD_CLUSTER" -eq 1 ]; then
+      info "no cluster, so no nodes to drain"
+    else
+      drain_karpenter_nodes
+    fi
     info "--- $stack: module.platform first, while the cluster still has its NAT gateway"
     if ! terraform -chdir="$dir" destroy "${destroy_args[@]}" -target=module.platform; then
       error "terraform destroy of module.platform failed in $stack. Not destroying the network under it."

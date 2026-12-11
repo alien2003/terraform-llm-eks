@@ -318,6 +318,14 @@ else
   step "kill Lambda tests" env -C "$LAMBDA_DIR" python3 -m unittest discover -v
 fi
 
+# ------------------------------------------------------------------ shell units
+#
+# Functions window-down runs, tested against stubs: no cloud, no cluster.
+
+heading "shell units"
+
+step "dead-cluster state cleanup (ADR 0070)" "$REPO_ROOT/test/dead-cluster.sh"
+
 # ------------------------------------------------------------------ house rules
 #
 # Things this repository gets wrong easily and that no off-the-shelf linter checks.

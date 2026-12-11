@@ -33,6 +33,9 @@ nodepools and inference charts. It checks that vLLM is paused and scaled to zero
 before the NodeClaims are deleted (ADR 0066, addendum). It installs cluster-scoped CRDs, which is why it
 does not run against a cluster you pointed it at.
 
+`dead-cluster.sh` needs no cluster at all and runs from `mise run lint`, not from here: it tests
+window-down's cleanup after a kill against stubbed `aws` and `terraform` (ADR 0070).
+
 ## Where the kubeconfig goes
 
 `scripts/test.sh` exports `KUBECONFIG=test/.kube/config` before it runs kind, and creates the
