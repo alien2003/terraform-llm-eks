@@ -72,3 +72,10 @@ anything.
 
 `bench.sh` checks `/v1/models` answers before starting, so a wrong URL costs a second rather than
 two minutes.
+
+## probe.yaml
+
+Not a load profile. One pod inside the cluster that asks the inference Service for `/v1/models` and a
+one-token completion every 2 s and prints one JSON line per request, for the Spot interruption drill. It
+exists because a port-forward dies with the pod it is bound to, so anything measured through one stops
+measuring at exactly the moment the drill is about. Applied and removed by hand inside a window. ADR 0073.
