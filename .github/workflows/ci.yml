@@ -376,6 +376,16 @@ jobs:
           python3 --version
           python3 -m unittest discover -v
 
+  shell-units:
+    name: window-down units
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Stubs replace aws and terraform, so bash and jq from the runner are enough.
+      - name: dead-cluster state cleanup (ADR 0070)
+        run: test/dead-cluster.sh
+
   integration:
     name: kind integration suite
     runs-on: ubuntu-24.04
