@@ -172,16 +172,28 @@ is a bill.
 
 ## Results
 
-Nothing here is measured yet. Phase 1 produced the scaffold and no benchmarks, and this project's rule is
-that a number in a document has to trace back to a file that recorded it, so the table below has columns and
-no figures rather than plausible ones.
+Qwen/Qwen2.5-7B-Instruct on one g6.2xlarge (one L4) on Spot in us-east-1, vLLM 0.28.0, k6 through
+`kubectl port-forward`, 128 output tokens per request, two minutes per profile, no failed request. FP8 is
+online quantization of the same weights (ADR 0071). Cost is the Spot price paid for the instance on
+2026-12-11, $0.8361 an hour in use1-az2, divided by the measured throughput; it leaves out the rest of the
+cluster and every idle hour, so it is a floor, not a bill.
 
-| Model | Instance | Concurrency | Output tokens/s | p50 latency | p99 latency | Cost per 1M output tokens |
+| Model | Instance | Concurrency | Output tokens/s | p50 latency | p95 latency | Cost per 1M output tokens |
 | --- | --- | --- | --- | --- | --- | --- |
-| not yet measured | | | | | | |
+| Qwen2.5-7B-Instruct FP16 | g6.2xlarge Spot | 1 | 17.3 | 6.49 s | 6.55 s | $13.40 |
+| Qwen2.5-7B-Instruct FP16 | g6.2xlarge Spot | 8 | 133.1 | 7.22 s | 7.28 s | $1.75 |
+| Qwen2.5-7B-Instruct FP16 | g6.2xlarge Spot | 32 | 477.5 | 7.96 s | 8.22 s | $0.49 |
+| Qwen2.5-7B-Instruct FP8 | g6.2xlarge Spot | 1 | 28.1 | 4.38 s | 4.45 s | $8.26 |
+| Qwen2.5-7B-Instruct FP8 | g6.2xlarge Spot | 8 | 215.1 | 3.96 s | 4.66 s | $1.08 |
+| Qwen2.5-7B-Instruct FP8 | g6.2xlarge Spot | 32 | 786.5 | 4.41 s | 5.02 s | $0.30 |
 
-`mise run bench` produces the raw k6 output; the processed tables are kept with my working notes under
-`materials/measurements/` and get copied here once a benchmark window has actually run.
+Latency is the whole request, all 128 tokens. On demand the same instance costs $0.9776 an hour, 17% more on
+every row; the operator boundary does not allow it anyway.
+
+`mise run bench` produces the raw k6 output; the processed tables are kept with my working notes. Run one
+profile and throw it away before any run you keep: the first load after vLLM reports Ready carries a warm-up
+tail. In window 3 that pass gave 444 tokens/s at concurrency 32 with a p95 of 11.7 s, and the pass after it
+477.5 tokens/s and 8.2 s.
 
 ## Local checks and CI
 
