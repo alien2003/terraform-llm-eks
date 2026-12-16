@@ -1,0 +1,50 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) loosely, and the version numbers
+follow [Semantic Versioning](https://semver.org/). Before 1.0.0 anything may change between minor versions.
+
+## 0.1.0 (unreleased)
+
+The first release. Everything in it has been applied to a real account and destroyed again inside a cloud
+window at least once.
+
+### Added
+
+- Three Terraform stacks with three lifecycles (ADR 0003): `infra/guardrails`, applied once with an
+  administrator identity and destroyed last; `infra/bootstrap`, the state and weights buckets and the ECR
+  pull-through cache that survive between windows; `infra/cluster`, created and destroyed inside one window,
+  with `infra/cluster/platform` as a child module applied in a second pass (ADR 0037).
+- The guardrails: an operator role with a permission boundary that whitelists instance types and requires
+  Spot for GPU types, service-quota targets, a budget on gross spend with credits excluded and an automatic
+  action, a Cost Anomaly Detection monitor, a billing alarm, one SNS topic, a kill Lambda, an always-on
+  sweeper and a schedule group for one-shot window timers.
+- The window entry points as mise tasks: `auth`, `guard-status`, `guard-drill`, `up`, `down`, `audit`,
+  `lint`, `test`, `bench`, `demo`, `screenshot`, `wiki-sync`. `up` arms a kill timer that fires when the
+  approval ends, and refuses to start if a chart repository or the model weights are not reachable first.
+  `down` drains Karpenter's nodes before the platform destroy and disarms the timer only after a clean audit.
+- Inference: Qwen2.5-7B-Instruct on vLLM 0.28.0, one replica on a g6.2xlarge Spot node from Karpenter
+  1.14.1, scaled from zero by KEDA 2.20.2, weights staged from S3 by an init container, kube-prometheus-stack
+  and DCGM for metrics. An online FP8 switch, `vllm_quantization = "fp8_per_tensor"` (ADR 0071).
+- k6 load profiles at concurrency 1, 8 and 32 (`mise run bench`), an in-cluster availability probe
+  (ADR 0073), and a Spot interruption drill that goes through Karpenter's interruption queue rather than
+  AWS FIS (ADR 0072).
+- CI with no cloud credentials: format, validate, tflint, trivy, helm lint, kubeconform against real CRD
+  schemas, shellcheck, markdownlint, actionlint, gitleaks, the kill Lambda's unit tests and a kind suite.
+  Every action pinned to a commit SHA (ADR 0006).
+- 62 architecture decision records under `docs/adr/`, including the ones that turned out to be wrong.
+
+### Measured
+
+- Output tokens per second on one L4 at concurrency 1, 8 and 32: 17.3, 133.1 and 477.5 with FP16 weights,
+  28.1, 215.1 and 786.5 with online FP8. The README has the latency and cost columns.
+- One warned Spot interruption on the only GPU node: no replacement within 35 minutes, because the old
+  instance's Spot request held the 8 vCPU quota for 17 minutes after it was terminated and then the region
+  had no Spot g6 capacity (ADR 0072).
+
+### Known limitations
+
+- One replica and a GPU Spot quota of one node, so a Spot interruption is an outage of tens of minutes.
+- The SMS path of the alerts is unproven: the account is in the SNS SMS sandbox and `guard-status` cannot
+  read its status with the operator role.
+- The gitleaks pre-commit hook has to be installed by hand once per clone.
+- The unwarned Spot drill was not run.
