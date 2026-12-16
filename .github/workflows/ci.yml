@@ -389,6 +389,9 @@ jobs:
       - name: spot interruption drill (ADR 0072)
         run: test/spot-drill.sh
 
+      - name: wiki link rewriting (ADR 0074)
+        run: test/wiki-links.sh
+
   integration:
     name: kind integration suite
     runs-on: ubuntu-24.04

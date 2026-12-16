@@ -21,6 +21,8 @@ set -euo pipefail
 
 # shellcheck source=scripts/lib/common.sh
 . "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
+# shellcheck source=scripts/lib/wiki-links.sh
+. "$REPO_ROOT/scripts/lib/wiki-links.sh"
 
 require_cmd git rsync
 
@@ -116,6 +118,13 @@ rsync -a --delete \
   "$DOCS_DIR/" "$WIKI_DIR/"
 
 check PASS "copied" "$(find "$DOCS_DIR" -name '*.md' | wc -l | tr -d ' ') markdown files"
+
+# Relative links work in the repository and are undocumented in a wiki: rewrite them to
+# full wiki page URLs, the one form GitHub documents (ADR 0074).
+wiki_base="$(wiki_url_base "$(git -C "$REPO_ROOT" remote get-url origin)")" ||
+  die "cannot work out the wiki URL from the repository's origin remote; links would be published broken."
+wiki_rewrite_tree "$WIKI_DIR" "$wiki_base"
+check PASS "links" "relative .md links rewritten to $wiki_base/<page>"
 
 # ------------------------------------------------------------------ the diff
 
