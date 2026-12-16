@@ -31,7 +31,8 @@ window at least once.
 - CI with no cloud credentials: format, validate, tflint, trivy, helm lint, kubeconform against real CRD
   schemas, shellcheck, markdownlint, actionlint, gitleaks, the kill Lambda's unit tests and a kind suite.
   Every action pinned to a commit SHA (ADR 0006).
-- An architecture decision record under `docs/adr/` for every non-obvious choice, including the ones that turned out to be wrong.
+- An architecture decision record under `docs/adr/` for every non-obvious choice, including the ones that
+  turned out to be wrong.
 
 ### Measured
 
