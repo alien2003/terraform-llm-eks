@@ -33,5 +33,5 @@ The cross-cutting ones are worth reading first:
 
 ## Results
 
-Nothing is measured yet. The benchmark table in the README has columns and a placeholder rather than
-figures, and it stays that way until a benchmark window has actually run.
+The README has the measured benchmark table (FP16 and FP8, one L4 on Spot) and what one Spot interruption
+did to the service. The evidence behind each is in ADR 0071 and ADR 0072.

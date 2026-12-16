@@ -14,10 +14,10 @@ shell, not a note in a wiki. It is described below because it is the interesting
 
 ## Status
 
-Local scaffold. The stacks initialise and validate, the charts render and pass schema validation against
-real CRD schemas, and nothing has been applied to an account yet. Nothing has been planned against one
-either, because `terraform plan` needs credentials and there are none. There are no measurements. See
-[Results](#results).
+Built and exercised. Every stack has been applied to a real account and torn down again inside cloud
+windows, the last of which closed on 2026-12-16 with a clean audit. The model has served requests on a
+Spot L4, the benchmark table below is measured rather than projected, and the Spot interruption drill has
+been run once. The guardrails and the bootstrap buckets are still up; they come down last.
 
 ## The money-safety design
 
@@ -67,9 +67,10 @@ SNS SMS sandbox, where a message only reaches a number that has been added and v
 the SMS subscription stays off until I tell Terraform that has been done. The budget carries an automatic
 action.
 
-These are the layer I trust least, and deliberately so. Billing data lags by hours, and whether AWS Budgets
-even observes pre-credit usage on this account is an open question I intend to answer by measurement
-rather than assumption. Alarms tell me something went wrong yesterday. The boundary and the timers are what
+These are the layer I trust least, and deliberately so. Billing data lags by hours. Whether AWS Budgets even
+sees usage that credits pay for was an open question until I measured it: for 2026-12-01 the budget, set to
+exclude credits, reported $0.026 against $0.0235 of gross spend in Cost Explorer, so it does. Alarms tell me
+something went wrong yesterday. The boundary and the timers are what
 stop it going wrong today.
 
 ## The window protocol
@@ -194,6 +195,20 @@ every row; the operator boundary does not allow it anyway.
 profile and throw it away before any run you keep: the first load after vLLM reports Ready carries a warm-up
 tail. In window 3 that pass gave 444 tokens/s at concurrency 32 with a p95 of 11.7 s, and the pass after it
 477.5 tokens/s and 8.2 s.
+
+## What a Spot interruption costs here
+
+I sent one Spot interruption warning to the only GPU node, through Karpenter's own queue (ADR 0072), and
+watched an in-cluster probe that asks for one token every two seconds (ADR 0073). Karpenter cordoned the node,
+evicted vLLM and asked for a replacement within eight seconds. The replacement did not arrive. The old
+instance was terminated a minute later, but its Spot request stayed open for another 17 minutes, and until
+EC2 closed it the instance's 8 vCPU still counted against the account's G and VT Spot quota of 8 vCPU.
+After that there was no Spot g6 capacity in the region. After 35 minutes with no replacement I stopped the
+drill, as the window plan said I would.
+
+So with one replica and a quota sized to exactly one GPU node, an interruption is an outage of tens of
+minutes, and the two-minute warning does not shorten it. Quota headroom for a second node, or a second
+replica, would. Both cost money this project does not spend by default.
 
 ## Local checks and CI
 
