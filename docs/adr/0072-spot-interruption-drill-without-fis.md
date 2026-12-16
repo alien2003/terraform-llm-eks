@@ -4,7 +4,8 @@ Date: 2026-12-11
 
 ## Status
 
-Accepted. Adds `scripts/spot-drill.sh`, `scripts/lib/spot-drill.sh` and `test/spot-drill.sh`.
+Accepted. Adds `scripts/spot-drill.sh`, `scripts/lib/spot-drill.sh` and `test/spot-drill.sh`. Addendum 2026-12-16
+below.
 
 ## Context
 
@@ -54,3 +55,29 @@ message fields, the valid target, five refusals, the closed window, and the exac
 
 Sources: [Karpenter interruption handling](https://github.com/aws/karpenter-provider-aws/tree/v1.14.1/pkg/controllers/interruption),
 [EC2 Spot interruption notices](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html).
+
+## Addendum, 2026-12-16: what window 4 showed
+
+I ran the warned drill once, on the only GPU node: a g6.2xlarge Spot in use1-az1, vLLM with FP8, the probe
+from ADR 0073 asking every 2 s. Times are UTC.
+
+- 18:45:20 the warning went on the queue. Six seconds later Karpenter had cordoned the node, evicted vLLM
+  and created a replacement NodeClaim. The probe failed from 18:45:26.
+- 18:46:30 Karpenter terminated the old instance, and EC2 reported it `terminated`.
+- Its Spot request stayed `active` with status `fulfilled` until 19:03:29, 16 min 59 s after the terminate.
+  Until then the 8 vCPU stayed on the G and VT Spot quota, and six CreateFleet calls failed with
+  `MaxSpotInstanceCountExceeded`, one every 3 min 20 s.
+- From 19:05:16 the quota was free and the next five calls failed with `InsufficientInstanceCapacity`.
+- At 19:20:24, 35 min after the warning, nothing had launched. The window plan stops the drill there, so the
+  unwarned drill was not run.
+
+So "the replacement can only launch once the old instance is gone" is too kind. With the quota sized to one
+GPU node, the replacement waits for EC2 to close the old Spot request, which took 17 min here. Window 2 saw
+the same error for at least 6 min 18 s. A two-minute warning does not shorten that. Then it still needs
+Spot capacity, and a cold start of about 11 min after that. One Spot GPU node and a quota with no headroom
+gives an outage measured in tens of minutes, not one cold start. The fix is quota headroom (16 vCPU lets
+the replacement launch while the old request is still open) or a second replica. Both cost money that this
+project does not spend by default.
+
+Evidence is in the workspace measurements for window 4: the probe log, the Karpenter log, the CloudTrail
+CreateFleet and TerminateInstances events, and the Spot request state sampled every 15 s.
