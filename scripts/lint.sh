@@ -326,6 +326,7 @@ heading "shell units"
 
 step "dead-cluster state cleanup (ADR 0070)" "$REPO_ROOT/test/dead-cluster.sh"
 step "spot interruption drill (ADR 0072)" "$REPO_ROOT/test/spot-drill.sh"
+step "wiki link rewriting (ADR 0074)" "$REPO_ROOT/test/wiki-links.sh"
 
 # ------------------------------------------------------------------ house rules
 #
