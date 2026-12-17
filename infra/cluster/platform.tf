@@ -42,8 +42,9 @@ module "platform" {
   karpenter_queue_name                 = module.karpenter.queue_name
   karpenter_node_instance_profile_name = module.karpenter.instance_profile_name
 
-  gpu_instance_types     = var.gpu_instance_types
-  general_instance_types = var.system_instance_types
+  gpu_instance_types        = var.gpu_instance_types
+  gpu_instance_store_policy = var.gpu_instance_store_policy
+  general_instance_types    = var.system_instance_types
 
   system_node_label_key   = var.system_node_label_key
   system_node_label_value = var.system_node_label_value

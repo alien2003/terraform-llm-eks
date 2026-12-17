@@ -364,6 +364,23 @@ variable "grafana_admin_secret_arn" {
   }
 }
 
+variable "gpu_instance_store_policy" {
+  description = <<-EOT
+    instanceStorePolicy of the GPU EC2NodeClass. "RAID0", the default, puts the GPU
+    node's NVMe instance store under /var/lib/kubelet, /var/lib/containerd and
+    /var/log/pods; "" keeps the gp3 root only, as every window up to 4 ran. Switched
+    inside a window by re-running `mise run up` with TF_VAR_gpu_instance_store_policy
+    set (ADR 0075).
+  EOT
+  type        = string
+  default     = "RAID0"
+
+  validation {
+    condition     = contains(["", "RAID0"], var.gpu_instance_store_policy)
+    error_message = "gpu_instance_store_policy must be \"RAID0\" or \"\"."
+  }
+}
+
 variable "vllm_quantization" {
   description = <<-EOT
     Online quantization vLLM applies to the FP16 weights at load, passed as
