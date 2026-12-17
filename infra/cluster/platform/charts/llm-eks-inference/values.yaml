@@ -21,7 +21,7 @@ model:
   # Hugging Face repository id. Also the value of the model_name label on every
   # vLLM metric, which is what the dashboards and the KEDA query select on.
   id: Qwen/Qwen2.5-7B-Instruct
-  # Where the init container stages the weights and where vLLM reads them.
+  # Where the copy loader's init container stages the weights and vLLM reads them.
   mountPath: /models
   maxLen: 8192
   gpuMemoryUtilization: "0.90"
@@ -32,19 +32,20 @@ model:
   # one until the startup probe killed it, six times (ADR 0063).
   # https://docs.vllm.ai/en/stable/design/cuda_graphs/
   cudagraphMode: PIECEWISE
-  # Passed as --quantization when set. Empty serves the weights as stored.
-  # "fp8_per_tensor" is online FP8 on the FP16 weights (ADR 0071).
+  # Passed as --quantization when set. Empty serves the weights as stored, which
+  # for the FP8 checkpoint means its own compressed-tensors config.
+  # "fp8_per_tensor" is online FP8 on the FP16 weights only (ADR 0071, ADR 0078).
   quantization: ""
 
 weights:
   # s3://<bucket>/<prefix>. How it reaches vLLM is `loader`:
-  #   copy    an init container `aws s3 sync`s it into an emptyDir, vLLM reads the
-  #           files from disk (every window up to 4)
   #   stream  no init container; vLLM is started with --model s3://<bucket>/<prefix>
   #           and --load-format runai_streamer and reads the tensors straight from
-  #           S3 into memory (ADR 0076)
+  #           S3 into memory (ADR 0076). The default since window 5 (ADR 0078)
+  #   copy    an init container `aws s3 sync`s it into an emptyDir, vLLM reads the
+  #           files from disk (every window up to 4)
   # Both use the credentials EKS Pod Identity hands the pod.
-  loader: copy
+  loader: stream
   # Region of the bucket. Only the stream loader needs it, see the deployment.
   region: us-east-1
   stream:
@@ -56,7 +57,9 @@ weights:
     # 12Gi. 2 GiB.
     memoryLimitBytes: 2147483648
   bucket: llm-eks-weights-000000000000
-  prefix: models/Qwen/Qwen2.5-7B-Instruct
+  # The FP8 checkpoint of model.id (ADR 0077, ADR 0078). Terraform sets it from
+  # weights_repo; models/<model.id> is the FP16 weights.
+  prefix: models/RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic
   image:
     repository: amazon/aws-cli
     tag: "2.36.41"

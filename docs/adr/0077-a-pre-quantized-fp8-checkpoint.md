@@ -4,10 +4,9 @@ Date: 2026-12-17
 
 ## Status
 
-Accepted as an option. Adds `scripts/weights-fp8.json`, a loop over every manifest in `scripts/weights.sh`,
-and `weights_repo` to `infra/cluster` and the platform layer. The default stays the FP16 weights with online
-FP8 available (ADR 0071) until window 5 has served the checkpoint; making it the default is a separate
-change with that run behind it.
+Accepted. Adds `scripts/weights-fp8.json`, a loop over every manifest in `scripts/weights.sh`, and
+`weights_repo` to `infra/cluster` and the platform layer. Added with the FP16 weights as the default;
+window 5 served the checkpoint, and ADR 0078 made it the default.
 
 ## Context
 

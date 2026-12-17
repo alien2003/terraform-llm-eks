@@ -194,9 +194,16 @@ plus KV cache have to fit in the accelerator, and how much room is left on the s
 GPU type is an open question in `STATE.md` that only a window can answer. Nothing in this repository
 claims a figure for it.
 
+The weights reach vLLM through `weights_loader`: `stream`, the default, has vLLM read them from S3 with
+the Run:ai Model Streamer; `copy` stages them on the node with an init container first (ADR 0076).
+Which weights is `weights_repo`. The root stack defaults it to the FP8 checkpoint
+`RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic` (ADR 0077, ADR 0078); empty means `model_id`'s own FP16
+weights.
+
 `vllm_quantization` is empty by default. Set to `fp8_per_tensor` (from the root stack, usually as
 `TF_VAR_vllm_quantization` on a second `mise run up` inside the window) it makes vLLM quantize the
-same FP16 weights to FP8 at load. It is the only value accepted, because it is the only one checked
+FP16 weights to FP8 at load, so it needs `weights_repo` set to `""` as well; with the FP8 checkpoint the
+release refuses it at plan time. It is the only value accepted, because it is the only one checked
 against the pinned image. ADR 0071.
 
 ## Dashboards

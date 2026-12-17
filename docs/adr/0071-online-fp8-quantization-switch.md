@@ -5,7 +5,8 @@ Date: 2026-12-11
 ## Status
 
 Accepted. Adds `vllm_quantization` to `infra/cluster` and `model.quantization` to the inference chart.
-Addendum 2026-12-14 below.
+Addendum 2026-12-14 below. Since ADR 0078 the default weights are a pre-quantized FP8 checkpoint, and this
+switch applies to the FP16 weights only (`weights_repo = ""`).
 
 ## Context
 

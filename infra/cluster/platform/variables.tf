@@ -387,10 +387,11 @@ variable "weights_loader" {
     How the weights reach vLLM. "copy": an init container syncs the bucket prefix into
     an emptyDir and vLLM loads from disk. "stream": vLLM reads the prefix straight from
     S3 with --load-format runai_streamer, no init container and no copy on disk. Both
-    read with the inference role's s3:ListBucket and s3:GetObject. ADR 0076.
+    read with the inference role's s3:ListBucket and s3:GetObject. "stream" is the
+    default since window 5 measured it (ADR 0076, ADR 0078).
   EOT
   type        = string
-  default     = "copy"
+  default     = "stream"
 
   validation {
     condition     = contains(["copy", "stream"], var.weights_loader)
