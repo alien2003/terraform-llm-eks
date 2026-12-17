@@ -149,12 +149,21 @@ variable "general_nodepool_cpu_limit" {
 
 variable "gpu_node_volume_size" {
   description = <<-EOT
-    Root EBS volume for a GPU node, as a Kubernetes quantity string. It has to hold
-    the vLLM image and a full copy of the model weights staged out of S3, so it is
-    considerably larger than a system node's. Billed per provisioned GiB-month.
+    Root EBS volume for a GPU node, as a Kubernetes quantity string in Gi. Empty, the
+    default, sizes it from gpu_instance_store_policy: "40Gi" with RAID0, where the
+    image and the weights live on the NVMe instance store and window 5 measured
+    6.4 GiB used on the root; "120Gi" without it, where the root holds both and
+    window 5 measured 40.8 GiB used. The AMI's own snapshot is 20 GiB, and the
+    operator boundary allows up to 120 GiB. Billed per provisioned GiB-month.
+    ADR 0079.
   EOT
   type        = string
-  default     = "120Gi"
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([0-9]+Gi)?$", var.gpu_node_volume_size))
+    error_message = "gpu_node_volume_size is empty or a whole number of Gi, such as \"40Gi\"."
+  }
 }
 
 variable "gpu_instance_store_policy" {

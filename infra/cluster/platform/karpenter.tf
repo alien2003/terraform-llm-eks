@@ -50,7 +50,7 @@ resource "helm_release" "nodepools" {
       gpu_instance_types_json     = jsonencode(var.gpu_instance_types)
       gpu_taint_key               = var.gpu_node_taint_key
       gpu_cpu_limit               = var.gpu_nodepool_cpu_limit
-      gpu_volume_size             = var.gpu_node_volume_size
+      gpu_volume_size             = local.gpu_volume_size
       gpu_instance_store_policy   = var.gpu_instance_store_policy
       general_instance_types_json = jsonencode(var.general_instance_types)
       general_cpu_limit           = var.general_nodepool_cpu_limit

@@ -157,7 +157,7 @@
       "usd_per_hour": 0.01315068,
       "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.json",
       "sourced_on": "2026-09-10",
-      "note": "Per volume, not per GiB. 120 GiB, the default of infra/cluster/platform gpu_node_volume_size and also the volume_max_size_gib ceiling in the operator boundary, times $0.08 per GB-month, divided by the same 730 hours per month used for system_node_ebs: 120 * 0.08 / 730 = 0.013150684..., rounded to eight places."
+      "note": "Per volume, not per GiB. 120 GiB, the volume_max_size_gib ceiling in the operator boundary and what infra/cluster/platform gives the GPU node without RAID0. With RAID0, the default, the node gets 40 GiB (ADR 0079), so this line overstates the default by 0.00876712 an hour, on purpose: it is a ceiling. 120 GiB times $0.08 per GB-month, divided by the same 730 hours per month used for system_node_ebs: 120 * 0.08 / 730 = 0.013150684..., rounded to eight places."
     }
   }
 }

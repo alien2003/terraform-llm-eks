@@ -51,7 +51,9 @@ gpu:
   taintKey: nvidia.com/gpu
   taintValue: "true"
   cpuLimit: 8
-  volumeSize: 120Gi
+  # Root gp3. 40Gi with RAID0 below, which keeps the image and the weights off it;
+  # Terraform passes 120Gi when instanceStorePolicy is empty (ADR 0079).
+  volumeSize: 40Gi
   # RAID0 puts the node's NVMe instance store under kubelet and containerd: the
   # weights emptyDir and the unpacked vLLM image land on local disk instead of
   # the gp3 root, whose 125 MiB/s baseline is what both the weights copy and the
