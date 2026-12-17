@@ -48,6 +48,8 @@ module "platform" {
   system_node_label_key   = var.system_node_label_key
   system_node_label_value = var.system_node_label_value
 
+  weights_loader = var.weights_loader
+
   # nonsensitive() rather than the bare value, and it is not cosmetic. The aws
   # provider marks `value` on the aws_ssm_parameter data source as sensitive for
   # every parameter type, and that mark travels: through this argument, through the

@@ -278,6 +278,22 @@ variable "system_node_label_value" {
 
 # ------------------------------------------------------------------ Karpenter
 
+variable "weights_loader" {
+  description = <<-EOT
+    How the weights reach vLLM: "copy", the default, syncs them onto the node with an
+    init container; "stream" has vLLM read them from S3 with runai_streamer. Switched
+    inside a window by re-running `mise run up` with TF_VAR_weights_loader set
+    (ADR 0076).
+  EOT
+  type        = string
+  default     = "copy"
+
+  validation {
+    condition     = contains(["copy", "stream"], var.weights_loader)
+    error_message = "weights_loader must be \"copy\" or \"stream\"."
+  }
+}
+
 variable "gpu_instance_types" {
   description = <<-EOT
     GPU instance types the GPU NodePool will be allowed to ask for. Used here for
