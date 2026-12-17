@@ -63,6 +63,7 @@ module "platform" {
   weights_bucket_name      = nonsensitive(one(data.aws_ssm_parameter.weights_bucket[*].value))
   grafana_admin_secret_arn = var.grafana_admin_secret_arn
   vllm_quantization        = var.vllm_quantization
+  weights_repo             = var.weights_repo
 
   # The graph would order most of this correctly on its own through the arguments
   # above, but not all of it: the module's IAM roles and Pod Identity associations

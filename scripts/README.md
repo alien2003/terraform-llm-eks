@@ -269,9 +269,10 @@ in window 0 and destroyed with the admin profile in the final window.
 
 ### weights.sh
 
-`fetch`, `verify`, `remote`, `push`. Downloads the model at the commit pinned in `weights.json`, checks
-every file against its published hash, and uploads it to the weights bucket from inside a window.
-`fetch` and `verify` make no AWS call and can run any time. ADR 0059.
+`fetch`, `verify`, `remote`, `push`. Downloads each model at the commit pinned in `weights.json` and in
+every `weights-*.json` beside it (today the FP8 checkpoint, ADR 0077), checks every file against its
+published hash, and uploads it to the weights bucket from inside a window. `fetch` and `verify` make no
+AWS call and can run any time. ADR 0059.
 
 ### spot-drill.sh
 

@@ -1,0 +1,78 @@
+{
+  "_comment": [
+    "A second model in the bucket: the FP8 checkpoint of the model in weights.json, pinned",
+    "to one Hugging Face commit. Same format and same checks as weights.json; weights.sh",
+    "reads every scripts/weights*.json. The platform selects it with weights_repo (ADR 0077).",
+    "",
+    "prequantized names the quantization_config.quant_method in its config.json. vLLM picks",
+    "the method up from the checkpoint, so the platform refuses --quantization with it.",
+    "",
+    "The repository has no LICENSE file; its model card declares apache-2.0 and points at",
+    "the base model, whose LICENSE is in weights.json. .gitattributes is left out because",
+    "vLLM never reads it."
+  ],
+  "model_id": "RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic",
+  "revision": "ac476eaa998e2828f703e2be7d2a36f4cdfa2d4a",
+  "license": "Apache-2.0",
+  "base_model": "Qwen/Qwen2.5-7B-Instruct",
+  "prequantized": "compressed-tensors",
+  "source_url": "https://huggingface.co/api/models/RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic/revision/ac476eaa998e2828f703e2be7d2a36f4cdfa2d4a?blobs=true",
+  "sourced_on": "2026-12-17",
+  "files": [
+    {
+      "name": "README.md",
+      "size": 11654,
+      "git_blob": "d9c888b216b335dea517a50af71f056b4066cf45"
+    },
+    {
+      "name": "config.json",
+      "size": 1890,
+      "git_blob": "e7457b4cc84b77563b985147fc66c911a2078958"
+    },
+    {
+      "name": "generation_config.json",
+      "size": 243,
+      "git_blob": "f237e177090c2bd0bf2ec1c81a894fc1f864dec6"
+    },
+    {
+      "name": "merges.txt",
+      "size": 1671839,
+      "git_blob": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+    },
+    {
+      "name": "model-00001-of-00002.safetensors",
+      "size": 4985986696,
+      "sha256": "a1be54a350343ad3bf0ca6143e2a2d829780a782a377403b3dbcc093c86d3e21"
+    },
+    {
+      "name": "model-00002-of-00002.safetensors",
+      "size": 3722801872,
+      "sha256": "9b94b337a5bb736dbd3a519257a66026bb6d002ca90c3f87ff62c8c6ebf7dc4f"
+    },
+    {
+      "name": "model.safetensors.index.json",
+      "size": 44817,
+      "git_blob": "64b104af1cf14d889f4af3bea08d14b33a3b4ab7"
+    },
+    {
+      "name": "recipe.yaml",
+      "size": 384,
+      "git_blob": "044a5bfd17808741714fc0e6a5e95974475bd268"
+    },
+    {
+      "name": "tokenizer.json",
+      "size": 7031645,
+      "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+    },
+    {
+      "name": "tokenizer_config.json",
+      "size": 7305,
+      "git_blob": "07bfe0640cb5a0037f9322287fbfc682806cf672"
+    },
+    {
+      "name": "vocab.json",
+      "size": 2776833,
+      "git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+    }
+  ]
+}

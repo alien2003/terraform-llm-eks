@@ -7,9 +7,14 @@
 # thing that ever writes there. Called by window-up.sh; the subcommands exist so each
 # half can be run, and rehearsed, on its own.
 #
-#   fetch   download every file in weights.json from Hugging Face at the pinned
+# Every subcommand runs once per manifest: scripts/weights.json (the model the
+# platform serves by default) and any scripts/weights-*.json beside it (the FP8
+# checkpoint, ADR 0077). Each model has its own prefix, models/<model_id>, and its
+# own local cache directory.
+#
+#   fetch   download every file in the manifest from Hugging Face at the pinned
 #           revision into the local cache, then verify. No AWS call; LOCAL mode.
-#   verify  check the local cache against weights.json: sha256 for the LFS files,
+#   verify  check the local cache against the manifest: sha256 for the LFS files,
 #           the git blob id for the small ones. No network at all.
 #   remote  check the bucket prefix holds every file at the right size. Read-only.
 #   push    upload the verified local cache to the bucket. Needs an open window.
@@ -31,14 +36,35 @@ set -euo pipefail
 
 require_cmd jq
 
-MANIFEST="$REPO_ROOT/scripts/weights.json"
-[ -f "$MANIFEST" ] || die "no $MANIFEST"
+PRIMARY_MANIFEST="$REPO_ROOT/scripts/weights.json"
+[ -f "$PRIMARY_MANIFEST" ] || die "no $PRIMARY_MANIFEST"
+MANIFESTS=("$PRIMARY_MANIFEST")
+for extra in "$REPO_ROOT"/scripts/weights-*.json; do
+  [ -f "$extra" ] && MANIFESTS+=("$extra")
+done
 
-MODEL_ID="$(jq -r '.model_id' "$MANIFEST")"
-REVISION="$(jq -r '.revision' "$MANIFEST")"
-PREFIX="models/$MODEL_ID"
-CACHE_DIR="${LLM_EKS_WEIGHTS_DIR:-$(cd -- "$REPO_ROOT/.." && pwd)/.weights}/$MODEL_ID"
-HF_BASE="https://huggingface.co/$MODEL_ID/resolve/$REVISION"
+# Points the globals every subcommand reads at one manifest.
+use_manifest() {
+  MANIFEST="$1"
+  MODEL_ID="$(jq -r '.model_id' "$MANIFEST")"
+  REVISION="$(jq -r '.revision' "$MANIFEST")"
+  PREFIX="models/$MODEL_ID"
+  CACHE_DIR="${LLM_EKS_WEIGHTS_DIR:-$(cd -- "$REPO_ROOT/.." && pwd)/.weights}/$MODEL_ID"
+  HF_BASE="https://huggingface.co/$MODEL_ID/resolve/$REVISION"
+}
+
+# Runs one subcommand for every manifest and fails if any of them failed.
+for_each_manifest() {
+  local fn="$1" m rc=0
+  for m in "${MANIFESTS[@]}"; do
+    use_manifest "$m"
+    info "--- $MODEL_ID ($(basename -- "$m"))"
+    "$fn" || rc=1
+  done
+  return "$rc"
+}
+
+use_manifest "$PRIMARY_MANIFEST"
 
 # The bucket prefix the init container reads is models/<model_id> with the id taken
 # from the platform module's variable. If the two ever disagree the upload lands
@@ -135,9 +161,9 @@ cmd_push() {
 }
 
 case "${1:-}" in
-  fetch)  cmd_fetch ;;
-  verify) cmd_verify ;;
-  remote) cmd_remote ;;
-  push)   cmd_push ;;
+  fetch)  for_each_manifest cmd_fetch ;;
+  verify) for_each_manifest cmd_verify ;;
+  remote) for_each_manifest cmd_remote ;;
+  push)   for_each_manifest cmd_push ;;
   *) die "usage: scripts/weights.sh fetch | verify | remote | push" ;;
 esac

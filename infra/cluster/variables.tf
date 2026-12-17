@@ -453,3 +453,16 @@ variable "additional_access_entries" {
   }))
   default = {}
 }
+
+variable "weights_repo" {
+  description = <<-EOT
+    Hugging Face id of the weights the inference pod loads, when they are not the
+    served model's own, such as its FP8 checkpoint
+    "RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic". Empty, the default, loads the
+    served model's weights. Must be named by one of scripts/weights*.json, and a
+    pre-quantized checkpoint refuses vllm_quantization. Switched inside a window by
+    re-running `mise run up` with TF_VAR_weights_repo set (ADR 0077).
+  EOT
+  type        = string
+  default     = ""
+}

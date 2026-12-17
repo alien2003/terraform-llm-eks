@@ -387,6 +387,17 @@ variable "weights_loader" {
   }
 }
 
+variable "weights_repo" {
+  description = <<-EOT
+    Hugging Face id of the weights to load, when they are not model_id's own: for
+    example the FP8 checkpoint of the same model. Selects the bucket prefix
+    models/<weights_repo>; model_id stays the served name and the metric label. Must
+    be named by one of scripts/weights*.json. Empty means model_id. ADR 0077.
+  EOT
+  type        = string
+  default     = ""
+}
+
 variable "model_max_len" {
   description = <<-EOT
     Context length vLLM is started with. Weights plus KV cache have to fit in the
