@@ -212,7 +212,7 @@ Until the path is in place, the control is detective rather than preventive, and
 `guard-status`: list every role in the account whose permissions boundary is `llm-eks-operator-boundary`,
 compare the count against `PermissionsBoundaryUsageCount` from `iam:GetPolicy` and against the set of
 roles the stacks are expected to have created, and fail the pre-flight when a trust policy on one of them
-names a principal outside account 288497659215 or the AWS services this project uses. That check is
+names a principal outside the project account or the AWS services this project uses. That check is
 cheap, it is read-only, and it runs before every window. It is also the honest description of where this
 particular guarantee lives: in a check that runs at window open, not in a Deny statement.
 
