@@ -123,6 +123,23 @@ spec:
 EOF
 check PASS "objects" "project nodepools and inference charts, vllm at 1 replica, 1 NodeClaim in $gpu_pool"
 
+# The GPU class asks for the NVMe instance store as RAID0 (ADR 0075). The stored object
+# is what Karpenter reads, and a value outside the CRD's enum must be refused here
+# rather than discovered as a NodeClass that never turns Ready in a window.
+stored_policy="$(kubectl get ec2nodeclasses.karpenter.k8s.aws "$gpu_class" -o jsonpath='{.spec.instanceStorePolicy}')"
+if [ "$stored_policy" = "RAID0" ]; then
+  check PASS "gpu instance store" "$gpu_class stored with instanceStorePolicy RAID0"
+else
+  check FAIL "gpu instance store" "$gpu_class has instanceStorePolicy '${stored_policy}', want RAID0"
+fi
+if kubectl get ec2nodeclasses.karpenter.k8s.aws "$gpu_class" -o json |
+     jq '.spec.instanceStorePolicy = "RAID1"' |
+     kubectl apply --dry-run=server -f - >/dev/null 2>&1; then
+  check FAIL "instance store enum" "the API server accepted instanceStorePolicy RAID1"
+else
+  check PASS "instance store enum" "RAID1 refused by the CRD"
+fi
+
 # ------------------------------------------------------------------ the drain
 # shellcheck source=scripts/lib/drain.sh
 . "$REPO_ROOT/scripts/lib/drain.sh"

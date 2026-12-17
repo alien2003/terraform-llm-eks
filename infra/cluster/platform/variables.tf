@@ -157,6 +157,24 @@ variable "gpu_node_volume_size" {
   default     = "120Gi"
 }
 
+variable "gpu_instance_store_policy" {
+  description = <<-EOT
+    EC2NodeClass instanceStorePolicy for GPU nodes. "RAID0" assembles the
+    instance's NVMe instance store volumes into one array and moves
+    /var/lib/kubelet, /var/lib/containerd and /var/log/pods onto it, so the
+    weights emptyDir and the container image store stop sharing the gp3 root's
+    125 MiB/s baseline. Every GPU type in the whitelist (g6.xlarge, g6.2xlarge)
+    has one NVMe instance store volume. "" keeps the root volume only. ADR 0075.
+  EOT
+  type        = string
+  default     = "RAID0"
+
+  validation {
+    condition     = contains(["", "RAID0"], var.gpu_instance_store_policy)
+    error_message = "gpu_instance_store_policy must be \"RAID0\" or \"\"; RAID0 is the only value the EC2NodeClass API accepts."
+  }
+}
+
 variable "system_node_label_key" {
   description = "Label key the managed node group carries. Everything in the platform layer that must not sit on a GPU node selects on it."
   type        = string
