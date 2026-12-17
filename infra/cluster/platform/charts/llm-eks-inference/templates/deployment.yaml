@@ -52,6 +52,7 @@ spec:
         fsGroup: {{ .Values.securityContext.runAsGroup }}
         seccompProfile:
           type: RuntimeDefault
+      {{- if eq (include "llm-eks-inference.loader" .) "copy" }}
       initContainers:
         # Stage the weights out of the bucket onto the node's root volume. The
         # credentials come from EKS Pod Identity, so there is no key here and no
@@ -92,6 +93,7 @@ spec:
               mountPath: /tmp
             - name: home
               mountPath: {{ .Values.securityContext.homeDir }}
+      {{- end }}
       containers:
         - name: vllm
           image: {{ include "llm-eks-inference.image" . | quote }}
@@ -126,12 +128,32 @@ spec:
               value: {{ printf "%s/.config" .Values.securityContext.homeDir | quote }}
             - name: VLLM_CACHE_ROOT
               value: {{ printf "%s/.cache/vllm" .Values.securityContext.homeDir | quote }}
+            {{- if eq (include "llm-eks-inference.loader" .) "stream" }}
+            # The streamer's native S3 client (AWS SDK for C++) resolves the Region
+            # from these two before it would try IMDS, which this pod cannot reach
+            # (hop limit 1). Credentials come from EKS Pod Identity through the
+            # container credentials provider, as for the init container (ADR 0076).
+            - name: AWS_REGION
+              value: {{ .Values.weights.region | quote }}
+            - name: AWS_DEFAULT_REGION
+              value: {{ .Values.weights.region | quote }}
+            {{- end }}
           # The image's entrypoint is the OpenAI-compatible server; arguments go
           # straight to it.
           # https://docs.vllm.ai/en/stable/deployment/docker/
           args:
             - --model
-            - {{ include "llm-eks-inference.modelPath" . | quote }}
+            - {{ include "llm-eks-inference.modelSource" . | quote }}
+            {{- if eq (include "llm-eks-inference.loader" .) "stream" }}
+            # Tensors go from S3 to CPU buffers to the GPU, with no copy on disk.
+            # Config and tokenizer files are fetched into VLLM_ASSETS_CACHE, which
+            # resolves under XDG_CACHE_HOME on the home volume (ADR 0076).
+            # https://docs.vllm.ai/en/stable/models/extensions/runai_model_streamer/
+            - --load-format
+            - runai_streamer
+            - --model-loader-extra-config
+            - {{ dict "concurrency" (int .Values.weights.stream.concurrency) "memory_limit" (int64 .Values.weights.stream.memoryLimitBytes) | toJson | quote }}
+            {{- end }}
             - --served-model-name
             - {{ .Values.model.id | quote }}
             - --host
@@ -206,9 +228,11 @@ spec:
             periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
             failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
           volumeMounts:
+            {{- if eq (include "llm-eks-inference.loader" .) "copy" }}
             - name: models
               mountPath: {{ .Values.model.mountPath }}
               readOnly: true
+            {{- end }}
             - name: dshm
               mountPath: /dev/shm
             - name: home
@@ -216,11 +240,13 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- if eq (include "llm-eks-inference.loader" .) "copy" }}
         # The node's root volume, not a PersistentVolumeClaim. The cluster stack
         # installs no EBS CSI driver, and a GPU node is thrown away after every
         # window anyway, so there is nothing a claim would preserve.
         - name: models
           emptyDir: {}
+        {{- end }}
         - name: dshm
           emptyDir:
             medium: Memory

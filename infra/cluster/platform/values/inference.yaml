@@ -16,6 +16,8 @@ model:
   quantization: "${quantization}"
 
 weights:
+  loader: "${weights_loader}"
+  region: "${region}"
   bucket: "${weights_bucket}"
   prefix: "${model_prefix}"
   image:

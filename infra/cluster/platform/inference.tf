@@ -20,6 +20,8 @@ resource "helm_release" "inference" {
       gpu_memory_utilization     = var.gpu_memory_utilization
       quantization               = var.vllm_quantization
       weights_bucket             = var.weights_bucket_name
+      weights_loader             = var.weights_loader
+      region                     = var.region
       model_prefix               = local.model_prefix
       weights_sync_image         = var.weights_sync_image
       weights_sync_image_tag     = var.weights_sync_image_tag
