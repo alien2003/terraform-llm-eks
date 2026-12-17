@@ -29,3 +29,21 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "llm-eks-inference.modelPath" -}}
 {{ .Values.model.mountPath }}/{{ .Values.model.id }}
 {{- end -}}
+
+{{/* How the weights reach vLLM: "copy" (init container, then disk) or "stream" (vLLM reads S3). */}}
+{{- define "llm-eks-inference.loader" -}}
+{{- $l := .Values.weights.loader | default "copy" -}}
+{{- if not (has $l (list "copy" "stream")) -}}
+{{- fail (printf "weights.loader must be copy or stream, not %q" $l) -}}
+{{- end -}}
+{{- $l -}}
+{{- end -}}
+
+{{/* What vLLM gets as --model: the staged directory, or the bucket prefix itself. */}}
+{{- define "llm-eks-inference.modelSource" -}}
+{{- if eq (include "llm-eks-inference.loader" .) "stream" -}}
+s3://{{ .Values.weights.bucket }}/{{ .Values.weights.prefix }}
+{{- else -}}
+{{ include "llm-eks-inference.modelPath" . }}
+{{- end -}}
+{{- end -}}

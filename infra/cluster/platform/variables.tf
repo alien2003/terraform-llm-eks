@@ -353,6 +353,22 @@ variable "model_id" {
   default     = "Qwen/Qwen2.5-7B-Instruct"
 }
 
+variable "weights_loader" {
+  description = <<-EOT
+    How the weights reach vLLM. "copy": an init container syncs the bucket prefix into
+    an emptyDir and vLLM loads from disk. "stream": vLLM reads the prefix straight from
+    S3 with --load-format runai_streamer, no init container and no copy on disk. Both
+    read with the inference role's s3:ListBucket and s3:GetObject. ADR 0076.
+  EOT
+  type        = string
+  default     = "copy"
+
+  validation {
+    condition     = contains(["copy", "stream"], var.weights_loader)
+    error_message = "weights_loader must be \"copy\" or \"stream\"."
+  }
+}
+
 variable "model_max_len" {
   description = <<-EOT
     Context length vLLM is started with. Weights plus KV cache have to fit in the

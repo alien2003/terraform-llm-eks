@@ -37,8 +37,24 @@ model:
   quantization: ""
 
 weights:
-  # s3://<bucket>/<prefix>. Synced once per pod start by an init container using
-  # the credentials EKS Pod Identity hands the pod.
+  # s3://<bucket>/<prefix>. How it reaches vLLM is `loader`:
+  #   copy    an init container `aws s3 sync`s it into an emptyDir, vLLM reads the
+  #           files from disk (every window up to 4)
+  #   stream  no init container; vLLM is started with --model s3://<bucket>/<prefix>
+  #           and --load-format runai_streamer and reads the tensors straight from
+  #           S3 into memory (ADR 0076)
+  # Both use the credentials EKS Pod Identity hands the pod.
+  loader: copy
+  # Region of the bucket. Only the stream loader needs it, see the deployment.
+  region: us-east-1
+  stream:
+    # Parallel S3 readers. The streamer's own default for object storage is 8;
+    # 16 is the first step of the window 5 measurement, not a tuned value.
+    concurrency: 16
+    # CPU buffer cap in bytes. Has to hold the largest single tensor, the bf16
+    # embedding of Qwen2.5-7B at about 1.09 GB; the container's memory limit is
+    # 12Gi. 2 GiB.
+    memoryLimitBytes: 2147483648
   bucket: llm-eks-weights-000000000000
   prefix: models/Qwen/Qwen2.5-7B-Instruct
   image:

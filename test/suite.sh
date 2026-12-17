@@ -25,7 +25,7 @@ set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 . "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../scripts" && pwd)/lib/common.sh"
 
-require_cmd kubectl helm
+require_cmd kubectl helm jq
 
 NAMESPACE="${LLM_EKS_TEST_NAMESPACE:-llm-eks-test}"
 CHART_DIR="$REPO_ROOT/infra/cluster/platform/charts"
@@ -129,6 +129,33 @@ else
       check FAIL "server dry-run $name" "$failed rejected, $applied validated, $skipped skipped"
     fi
   done
+fi
+
+# ------------------------------------------------------------------ stream loader
+#
+# The loop above renders the inference chart with its defaults, which is the copy
+# loader. The stream loader (ADR 0076) changes the pod spec in four places: no init
+# container, no models volume, --model is the s3:// prefix with runai_streamer, and
+# the Region is in the environment. The API server checks the result; jq checks the
+# four places.
+
+stream_doc="$WORK_DIR/inference-stream.yaml"
+if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
+     --set weights.loader=stream --show-only templates/deployment.yaml >"$stream_doc" 2>"$WORK_DIR/stream.err"; then
+  if kubectl apply --dry-run=server --namespace "$NAMESPACE" -f "$stream_doc" -o json >"$WORK_DIR/stream.json" 2>"$WORK_DIR/stream.err" &&
+     jq -e '.spec.template.spec as $p
+            | ($p.initContainers // [] | length) == 0
+              and ([$p.volumes[].name] | index("models") == null)
+              and ($p.containers[0].args | index("runai_streamer") != null)
+              and ($p.containers[0].args[($p.containers[0].args | index("--model")) + 1] | startswith("s3://"))
+              and ([$p.containers[0].env[].name] | index("AWS_REGION") != null)' \
+       "$WORK_DIR/stream.json" >/dev/null; then
+    check PASS "stream loader" "Deployment accepted; no init container, no models volume, s3:// with runai_streamer"
+  else
+    check FAIL "stream loader" "$(head -c 200 "$WORK_DIR/stream.err" | tr '\n' ' ')"
+  fi
+else
+  check FAIL "stream loader" "render: $(head -c 160 "$WORK_DIR/stream.err" | tr '\n' ' ')"
 fi
 
 # ------------------------------------------------------------------ grafana
