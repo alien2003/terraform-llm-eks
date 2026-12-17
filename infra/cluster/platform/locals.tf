@@ -95,4 +95,10 @@ locals {
     keda             = "baseline"
     inference        = "baseline"
   }
+
+  # GPU root volume (ADR 0079). With RAID0 the root holds the OS and logs only;
+  # without it, the vLLM image and the copy loader's weights as well.
+  gpu_volume_size = var.gpu_node_volume_size != "" ? var.gpu_node_volume_size : (
+    var.gpu_instance_store_policy == "RAID0" ? "40Gi" : "120Gi"
+  )
 }
