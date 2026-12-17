@@ -32,7 +32,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{/* How the weights reach vLLM: "copy" (init container, then disk) or "stream" (vLLM reads S3). */}}
 {{- define "llm-eks-inference.loader" -}}
-{{- $l := .Values.weights.loader | default "copy" -}}
+{{- $l := .Values.weights.loader | default "stream" -}}
 {{- if not (has $l (list "copy" "stream")) -}}
 {{- fail (printf "weights.loader must be copy or stream, not %q" $l) -}}
 {{- end -}}

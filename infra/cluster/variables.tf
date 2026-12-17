@@ -280,13 +280,13 @@ variable "system_node_label_value" {
 
 variable "weights_loader" {
   description = <<-EOT
-    How the weights reach vLLM: "copy", the default, syncs them onto the node with an
-    init container; "stream" has vLLM read them from S3 with runai_streamer. Switched
-    inside a window by re-running `mise run up` with TF_VAR_weights_loader set
-    (ADR 0076).
+    How the weights reach vLLM: "stream", the default, has vLLM read them from S3
+    with runai_streamer; "copy" syncs them onto the node with an init container
+    first. Window 5 measured both (ADR 0076, ADR 0078). Switched inside a window by
+    re-running `mise run up` with TF_VAR_weights_loader set.
   EOT
   type        = string
-  default     = "copy"
+  default     = "stream"
 
   validation {
     condition     = contains(["copy", "stream"], var.weights_loader)
@@ -400,7 +400,9 @@ variable "gpu_instance_store_policy" {
 variable "vllm_quantization" {
   description = <<-EOT
     Online quantization vLLM applies to the FP16 weights at load, passed as
-    --quantization. Empty, the default, serves the weights as they are.
+    --quantization. Empty, the default, serves the weights as they are. It needs the
+    FP16 weights: with the default weights_repo, a pre-quantized FP8 checkpoint, the
+    platform refuses it, so set weights_repo to "" as well (ADR 0078).
     "fp8_per_tensor" quantizes every linear layer except lm_head to FP8 with
     per-tensor scales and dynamic activation scales; the L4 (SM 8.9) runs it as
     W8A8. The value is the one the pinned vLLM 0.28.0 image registers as an online
@@ -457,12 +459,13 @@ variable "additional_access_entries" {
 variable "weights_repo" {
   description = <<-EOT
     Hugging Face id of the weights the inference pod loads, when they are not the
-    served model's own, such as its FP8 checkpoint
-    "RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic". Empty, the default, loads the
-    served model's weights. Must be named by one of scripts/weights*.json, and a
-    pre-quantized checkpoint refuses vllm_quantization. Switched inside a window by
-    re-running `mise run up` with TF_VAR_weights_repo set (ADR 0077).
+    served model's own. The default is the served model's FP8 checkpoint,
+    "RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic" (ADR 0077, ADR 0078). Empty loads the
+    served model's own FP16 weights, which is what vllm_quantization needs. Must be
+    named by one of scripts/weights*.json, and a pre-quantized checkpoint refuses
+    vllm_quantization. Switched inside a window by re-running `mise run up` with
+    TF_VAR_weights_repo set.
   EOT
   type        = string
-  default     = ""
+  default     = "RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic"
 }

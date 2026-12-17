@@ -4,9 +4,9 @@ Date: 2026-12-17
 
 ## Status
 
-Accepted as an option. Adds `weights_loader` (`copy`, the default, or `stream`) to the platform layer and
-`weights.loader` to the inference chart. The default stays `copy` until window 5 has run `stream` on a real
-node; flipping it is a separate change with that measurement behind it.
+Accepted. Adds `weights_loader` (`copy` or `stream`) to the platform layer and `weights.loader` to the
+inference chart. Added with `copy` as the default; window 5 ran `stream` on a real node, and ADR 0078 made
+it the default.
 
 ## Context
 

@@ -23,8 +23,10 @@ window at least once.
   approval ends, and refuses to start if a chart repository or the model weights are not reachable first.
   `down` drains Karpenter's nodes before the platform destroy and disarms the timer only after a clean audit.
 - Inference: Qwen2.5-7B-Instruct on vLLM 0.28.0, one replica on a g6.2xlarge Spot node from Karpenter
-  1.14.1, scaled from zero by KEDA 2.20.2, weights staged from S3 by an init container, kube-prometheus-stack
-  and DCGM for metrics. An online FP8 switch, `vllm_quantization = "fp8_per_tensor"` (ADR 0071).
+  1.14.1, scaled from zero by KEDA 2.20.2, kube-prometheus-stack and DCGM for metrics. By default vLLM
+  streams the pre-quantized FP8 checkpoint `RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic` from S3 with the Run:ai
+  Model Streamer onto a node whose NVMe instance store holds the image (ADR 0075 to 0078); the FP16 weights,
+  an init-container copy and online FP8 (`vllm_quantization = "fp8_per_tensor"`, ADR 0071) remain options.
 - k6 load profiles at concurrency 1, 8 and 32 (`mise run bench`), an in-cluster availability probe
   (ADR 0073), and a Spot interruption drill that goes through Karpenter's interruption queue rather than
   AWS FIS (ADR 0072).

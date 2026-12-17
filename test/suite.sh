@@ -131,32 +131,44 @@ else
   done
 fi
 
-# ------------------------------------------------------------------ stream loader
+# ------------------------------------------------------------------ loaders
 #
-# The loop above renders the inference chart with its defaults, which is the copy
-# loader. The stream loader (ADR 0076) changes the pod spec in four places: no init
-# container, no models volume, --model is the s3:// prefix with runai_streamer, and
-# the Region is in the environment. The API server checks the result; jq checks the
-# four places.
+# The loop above renders the inference chart with its defaults, which since window 5
+# is the stream loader (ADR 0078). The two loaders differ in four places: the init
+# container, the models volume, what --model is (an s3:// prefix with runai_streamer,
+# or the staged directory), and the Region in the environment. Each loader is rendered
+# on its own, the API server checks it, and jq checks the four places.
 
-stream_doc="$WORK_DIR/inference-stream.yaml"
-if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
-     --set weights.loader=stream --show-only templates/deployment.yaml >"$stream_doc" 2>"$WORK_DIR/stream.err"; then
-  if kubectl apply --dry-run=server --namespace "$NAMESPACE" -f "$stream_doc" -o json >"$WORK_DIR/stream.json" 2>"$WORK_DIR/stream.err" &&
-     jq -e '.spec.template.spec as $p
-            | ($p.initContainers // [] | length) == 0
-              and ([$p.volumes[].name] | index("models") == null)
-              and ($p.containers[0].args | index("runai_streamer") != null)
-              and ($p.containers[0].args[($p.containers[0].args | index("--model")) + 1] | startswith("s3://"))
-              and ([$p.containers[0].env[].name] | index("AWS_REGION") != null)' \
-       "$WORK_DIR/stream.json" >/dev/null; then
-    check PASS "stream loader" "Deployment accepted; no init container, no models volume, s3:// with runai_streamer"
+loader_check() {
+  local loader="$1" expect="$2" detail="$3"
+  local doc="$WORK_DIR/inference-$loader.yaml"
+  if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
+       --set "weights.loader=$loader" --show-only templates/deployment.yaml >"$doc" 2>"$WORK_DIR/$loader.err"; then
+    if kubectl apply --dry-run=server --namespace "$NAMESPACE" -f "$doc" -o json >"$WORK_DIR/$loader.json" 2>"$WORK_DIR/$loader.err" &&
+       jq -e ".spec.template.spec as \$p | $expect" "$WORK_DIR/$loader.json" >/dev/null; then
+      check PASS "$loader loader" "$detail"
+    else
+      check FAIL "$loader loader" "$(head -c 200 "$WORK_DIR/$loader.err" | tr '\n' ' ')"
+    fi
   else
-    check FAIL "stream loader" "$(head -c 200 "$WORK_DIR/stream.err" | tr '\n' ' ')"
+    check FAIL "$loader loader" "render: $(head -c 160 "$WORK_DIR/$loader.err" | tr '\n' ' ')"
   fi
-else
-  check FAIL "stream loader" "render: $(head -c 160 "$WORK_DIR/stream.err" | tr '\n' ' ')"
-fi
+}
+
+# shellcheck disable=SC2016 # $p is a jq variable, not a shell one.
+loader_check stream '($p.initContainers // [] | length) == 0
+  and ([$p.volumes[].name] | index("models") == null)
+  and ($p.containers[0].args | index("runai_streamer") != null)
+  and ($p.containers[0].args[($p.containers[0].args | index("--model")) + 1] | startswith("s3://"))
+  and ([$p.containers[0].env[].name] | index("AWS_REGION") != null)' \
+  "Deployment accepted; no init container, no models volume, s3:// with runai_streamer"
+
+# shellcheck disable=SC2016
+loader_check copy '([$p.initContainers[].name] | index("stage-weights") != null)
+  and ([$p.volumes[].name] | index("models") != null)
+  and ($p.containers[0].args | index("runai_streamer") == null)
+  and ($p.containers[0].args[($p.containers[0].args | index("--model")) + 1] | startswith("/models/"))' \
+  "Deployment accepted; stage-weights init container, models volume, --model on disk"
 
 # ------------------------------------------------------------------ grafana
 #

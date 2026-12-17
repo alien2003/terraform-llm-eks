@@ -53,7 +53,7 @@ resource "helm_release" "inference" {
     # Asking for online quantization on top is a configuration error (ADR 0077).
     precondition {
       condition     = try(local.weights_manifests[local.weights_repo].prequantized, "") == "" || var.vllm_quantization == ""
-      error_message = "weights_repo '${local.weights_repo}' is already quantized (${try(local.weights_manifests[local.weights_repo].prequantized, "")}); leave vllm_quantization empty."
+      error_message = "weights_repo '${local.weights_repo}' is already quantized (${try(local.weights_manifests[local.weights_repo].prequantized, "")}); leave vllm_quantization empty, or set weights_repo to \"\" to quantize the FP16 weights online (ADR 0078)."
     }
   }
 
