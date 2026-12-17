@@ -42,8 +42,20 @@ locals {
 
   # The model prefix inside the weights bucket. `Qwen/Qwen2.5-7B-Instruct` becomes
   # `models/Qwen/Qwen2.5-7B-Instruct`, which is what `mise run` mirrors into.
-  model_prefix = "models/${var.model_id}"
-  model_uri    = "s3://${var.weights_bucket_name}/${local.model_prefix}"
+  #
+  # weights_repo names a different set of weights for the same served model, such
+  # as its FP8 checkpoint (ADR 0077). Empty means the weights of model_id itself.
+  weights_repo = var.weights_repo != "" ? var.weights_repo : var.model_id
+  model_prefix = "models/${local.weights_repo}"
+
+  # Every model scripts/weights.sh can put in the bucket, by Hugging Face id, read
+  # from the same manifests it reads. The inference release refuses a weights_repo
+  # that no manifest names, because nothing would ever upload it.
+  weights_manifests = {
+    for f in fileset("${path.module}/../../../scripts", "weights*.json") :
+    jsondecode(file("${path.module}/../../../scripts/${f}")).model_id => jsondecode(file("${path.module}/../../../scripts/${f}"))
+  }
+  model_uri = "s3://${var.weights_bucket_name}/${local.model_prefix}"
 }
 
 locals {

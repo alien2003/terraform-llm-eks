@@ -44,6 +44,19 @@ resource "helm_release" "inference" {
     aws_eks_pod_identity_association.inference,
   ]
 
+  lifecycle {
+    precondition {
+      condition     = contains(keys(local.weights_manifests), local.weights_repo)
+      error_message = "weights_repo '${local.weights_repo}' is not the model_id of any scripts/weights*.json, so nothing uploads it to the bucket."
+    }
+    # A pre-quantized checkpoint carries its quantization_config and vLLM applies it.
+    # Asking for online quantization on top is a configuration error (ADR 0077).
+    precondition {
+      condition     = try(local.weights_manifests[local.weights_repo].prequantized, "") == "" || var.vllm_quantization == ""
+      error_message = "weights_repo '${local.weights_repo}' is already quantized (${try(local.weights_manifests[local.weights_repo].prequantized, "")}); leave vllm_quantization empty."
+    }
+  }
+
   # Do not wait. With minReplicaCount 0 the deployment is expected to have no
   # ready pod at the end of an apply, and with it above zero the first pod waits
   # on a Spot node and a multi-gigabyte model load. Neither is an apply failure.
