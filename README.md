@@ -196,6 +196,29 @@ profile and throw it away before any run you keep: the first load after vLLM rep
 tail. In window 3 that pass gave 444 tokens/s at concurrency 32 with a p95 of 11.7 s, and the pass after it
 477.5 tokens/s and 8.2 s.
 
+## Cold start
+
+The time from asking for one replica to vLLM answering, with no GPU node running. I measured it twice in one
+window on 2026-12-17, each time on a fresh g6.2xlarge Spot node: first the way windows 2 to 4 ran, then with
+the three changes of ADR 0075 to 0078 applied together. Every boundary is a timestamp the API server or the
+kubelet recorded.
+
+| Phase | gp3 root, init-container copy, FP16 | NVMe RAID0, S3 streamer, FP8 checkpoint |
+| --- | --- | --- |
+| Scale-up to node request | 6 s | 204 s |
+| Node request to node Ready | 92 s | 89 s |
+| Node Ready to pod scheduled | 7 s | 4 s |
+| Weights copied by the init container | 132 s | none |
+| Image pull (8.6 GB) and container start | 196 s | 139 s |
+| Model load, compile and warm-up to Ready | 202 s | 122 s |
+| Total | 635 s | 558 s |
+| From the node request | 629 s | 354 s |
+
+The 204 s in the second run is EC2 having no Spot capacity for the first request; Karpenter tried again
+three minutes later and got one. It belongs to Spot, not to the change, which is why the last row
+starts the clock at the request that got the node. The model load itself went from 113 s to 14 s. The
+image pull is now the longest phase that the project controls, and it no longer waits on the disk.
+
 ## What a Spot interruption costs here
 
 I sent one Spot interruption warning to the only GPU node, through Karpenter's own queue (ADR 0072), and

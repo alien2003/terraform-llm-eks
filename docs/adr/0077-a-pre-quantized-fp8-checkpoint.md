@@ -66,6 +66,21 @@ by 8.7 GB in S3 Standard, about $0.20 a month at $0.023 per GB-month until the b
 - Two sets of weights answer to one served name. The deployment's `--model` argument and the vLLM startup
   log say which one is loaded, and every benchmark record has to say it too.
 
+## Measured in window 5
+
+Window 5 changed the instance store, the loader and the weights together, in one second `up`, so a phase
+can be attributed to one change only where the others cannot touch it.
+
+vLLM loaded the checkpoint as `quantization=compressed-tensors` and selected
+`CutlassFP8ScaledMMLinearKernel for CompressedTensorsW8A8Fp8`, the same hardware FP8 path online FP8
+reaches on the L4. Weights in GPU memory: 8.18 GiB, against 14.29 GiB for FP16. `torch.compile` and the
+warm-up took 28.15 s and 37.07 s, against 16.63 s and 25.76 s for FP16 in the same window, on a node with
+no compile cache.
+
+Serving: one 60-second run at concurrency 32, the first after Ready, gave 802.4 output tokens/s, p50
+4.62 s, p95 4.92 s, no failure. Window 3's online FP8 gave 786.5 tokens/s, 4.41 s and 5.02 s over two
+minutes. Not the same run length, so I read it as "no slower", not as a gain.
+
 Sources: [RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic](https://huggingface.co/RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic),
 [vLLM v0.28.0 quantization support table](https://github.com/vllm-project/vllm/blob/v0.28.0/docs/features/quantization/README.md),
 [vLLM v0.28.0 compressed-tensors W8A8 FP8 scheme](https://github.com/vllm-project/vllm/tree/v0.28.0/vllm/model_executor/layers/quantization/compressed_tensors),
