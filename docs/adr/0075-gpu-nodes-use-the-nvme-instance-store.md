@@ -5,7 +5,7 @@ Date: 2026-12-17
 ## Status
 
 Accepted. Adds `gpu_instance_store_policy` (default `RAID0`) to the platform layer and
-`instanceStorePolicy` to the GPU EC2NodeClass. Not yet measured on a node; window 5 measures it.
+`instanceStorePolicy` to the GPU EC2NodeClass. Measured in window 5, 2026-12-17; see the end.
 
 ## Context
 
@@ -41,7 +41,7 @@ accepted value is the empty string. The general NodeClass does not change: its t
 store and nothing on them reads gigabytes.
 
 The 120 GiB gp3 root stays as it is. It now holds the OS and logs, and could be much smaller, but how small
-is a `df` on a real node, not a guess. Window 5 records it and a later change can shrink it.
+is a `df` on a real node, not a guess. Window 5 recorded it, and ADR 0079 sizes the root from it.
 
 ## Boundary and money
 
@@ -62,6 +62,23 @@ Spot-only rule are untouched. The instance store is included in the instance pri
   ephemeral-storage; the pod asks for 30Gi, which still fits in 120 GiB.
 - `test/drain.sh` applies the GPU class against the real Karpenter 1.14.1 CRDs on kind and checks that the
   stored object carries `RAID0` and that a value outside the enum is refused.
+
+## Measured in window 5
+
+Window 5 changed the instance store, the loader and the weights together, in one second `up`, so a phase
+can be attributed to one change only where the others cannot touch it. Both nodes were g6.2xlarge Spot.
+
+| | no policy, gp3 root | RAID0 |
+| --- | --- | --- |
+| ephemeral-storage capacity | 125,751,276 Ki (the root) | 439,106,048 Ki (the array) |
+| what is on `/dev/md127`, 418.7 GiB | no array | `/var/lib/containerd`, `/var/lib/kubelet`, `/var/log/pods`, `/var/lib/soci-snapshotter-grpc` |
+| root used | 40.8 GiB | 6.4 GiB |
+| kubelet pull of the 8,634,307,051-byte vLLM image | 3m13.058s | 2m17.522s |
+| NodeClaim created to node Ready | 92 s | 89 s |
+
+The image pull is the one phase only this change touches: 29% faster, less than the move off a 125 MiB/s
+disk suggested, so the pull is now bound by something else, the registry transfer or the decompression;
+I did not measure which. Assembling the array cost no visible boot time. The model load is in ADR 0076.
 
 Sources: [Karpenter NodeClasses, instanceStorePolicy](https://karpenter.sh/docs/concepts/nodeclasses/),
 [karpenter-provider-aws v1.14.1](https://github.com/aws/karpenter-provider-aws/tree/v1.14.1),

@@ -83,6 +83,21 @@ if the vLLM log shows an S3 access error, the fallback is the `copy` loader, one
 - `test/suite.sh` renders the chart with `weights.loader=stream`, sends the Deployment through a server
   dry run on kind and checks the four changes.
 
+## Measured in window 5
+
+Window 5 changed the instance store, the loader and the weights together, in one second `up`, so a phase
+can be attributed to one change only where the others cannot touch it.
+
+The init-container phase is gone: 132 s for the FP16 copy before, nothing after. vLLM's
+`Model loading took` went from 113.35 s (14.29 GiB, from the gp3 copy) to 13.70 s (8.18 GiB, streamed);
+the second figure is the FP8 checkpoint of ADR 0077, so it is the streamer and the smaller read together.
+8,708,788,568 bytes in at most 13.70 s is at least 635 MB/s, with `concurrency` 16, the first value tried.
+
+Credentials worked as read above: the image carries runai-model-streamer 0.16.1, the native client took
+Pod Identity credentials with no change to the inference role, and there was no S3 error in the log. A
+local run before the window had shown the same client signing every ranged GET with credentials from a
+container credentials endpoint and the token file, and failing closed with a wrong token.
+
 Sources: [vLLM Run:ai Model Streamer](https://docs.vllm.ai/en/stable/models/extensions/runai_model_streamer/),
 [vLLM v0.28.0 source](https://github.com/vllm-project/vllm/tree/v0.28.0),
 [runai-model-streamer](https://github.com/run-ai/runai-model-streamer),
