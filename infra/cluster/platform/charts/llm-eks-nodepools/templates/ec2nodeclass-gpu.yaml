@@ -4,6 +4,10 @@
 # `alias` amiSelectorTerm per instance type, so one class would in fact work, but
 # the root volume a GPU node needs is three times the general one's: it holds the
 # vLLM image and a full copy of the model weights staged out of S3.
+#
+# With instanceStorePolicy RAID0 the image and the weights move to the NVMe
+# instance store and the root keeps the OS. The root size is left as it was
+# until a node's `df` says how small it can go (ADR 0075).
 apiVersion: karpenter.k8s.aws/v1
 kind: EC2NodeClass
 metadata:
@@ -20,6 +24,10 @@ spec:
   securityGroupSelectorTerms:
     - tags:
         {{ .Values.discoveryTagKey }}: {{ .Values.clusterName | quote }}
+  {{- with .Values.gpu.instanceStorePolicy }}
+  # https://karpenter.sh/docs/concepts/nodeclasses/ under spec.instanceStorePolicy
+  instanceStorePolicy: {{ . }}
+  {{- end }}
   blockDeviceMappings:
     - deviceName: /dev/xvda
       rootVolume: true
