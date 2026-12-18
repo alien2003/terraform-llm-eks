@@ -7,7 +7,8 @@
 #   1. WINDOW_ID and WINDOW_HOURS are required, and are taken verbatim from the
 #      approval message. There is no default and no prompt for them: a window that
 #      can be opened by typing `mise run up` is not a window.
-#   2. guard-status must be green. If it is not, the window does not open.
+#   2. guard-status must be green. If it is not, the window does not open. With the
+#      Docker Hub cache on (the default, ADR 0080), its secret must have a value.
 #   3. The window's own limits are read from the guardrails stack rather than held
 #      here. The always-on sweeper terminates project compute past a fixed age, and a
 #      WINDOW_HOURS longer than that age is a window the sweeper kills from underneath
@@ -169,6 +170,40 @@ if [ "${AWS_PROFILE:-}" = "$ADMIN_ROLE_NAME" ]; then
 fi
 
 ACCOUNT="$(account_id)"
+
+# ------------------------------------------------------------------ 1b. Docker Hub credential
+#
+# Both cache switches are on by default (ADR 0080): bootstrap creates the Docker Hub
+# pull-through cache rule, and the cluster pulls the vLLM image through it. ECR
+# refuses that rule while its secret holds no value, and the value is typed in by a
+# person, never by this repository. So the secret is checked here, before the timer
+# is armed, by its version list only: the value is never read.
+
+DOCKERHUB_SECRET_NAME="ecr-pullthroughcache/${NAME_PREFIX}-docker-hub"
+is_off() { case "${1:-}" in false | 0) return 0 ;; *) return 1 ;; esac; }
+
+if is_off "${TF_VAR_enable_dockerhub_cache:-}"; then
+  if ! is_off "${TF_VAR_vllm_image_from_cache:-}"; then
+    die "TF_VAR_enable_dockerhub_cache is false but vllm_image_from_cache is on (the default). The cluster reads the Docker Hub rule's prefix, which only exists with the rule. Set TF_VAR_vllm_image_from_cache=false as well to pull the vLLM image from Docker Hub directly."
+  fi
+  note "Docker Hub cache off for this run: the vLLM image comes from Docker Hub directly."
+else
+  info ""
+  info "step 1b/6: Docker Hub credential in $DOCKERHUB_SECRET_NAME"
+  if ! stages="$(aws_ro secretsmanager describe-secret --region "$WORK_REGION" \
+    --secret-id "$DOCKERHUB_SECRET_NAME" --query 'VersionIdsToStages' --output json 2>&1)"; then
+    case "$stages" in
+    *ResourceNotFoundException*)
+      die "the secret $DOCKERHUB_SECRET_NAME does not exist yet, so this is the first window on this account. infra/bootstrap creates it. Run this first window with TF_VAR_enable_dockerhub_cache=false TF_VAR_vllm_image_from_cache=false, put the credential into the secret (infra/bootstrap/README.md), and use the defaults from the next window on."
+      ;;
+    *) die "cannot read $DOCKERHUB_SECRET_NAME: $stages" ;;
+    esac
+  fi
+  if ! jq -e 'to_entries | any(.value | index("AWSCURRENT"))' >/dev/null 2>&1 <<<"$stages"; then
+    die "the secret $DOCKERHUB_SECRET_NAME has no value, and ECR refuses the Docker Hub cache rule without one. Put the credential in as infra/bootstrap/README.md describes (inside a window, typed by hand), or run with TF_VAR_enable_dockerhub_cache=false TF_VAR_vllm_image_from_cache=false."
+  fi
+  note "the secret has a current version; its value is not read here."
+fi
 
 # ------------------------------------------------------------------ 2. window limits
 #

@@ -154,15 +154,34 @@ repository, never enters Terraform state, and is never read by any code here. Th
 `aws_secretsmanager_secret_version` resource in this directory and there should never be one.
 
 The cost is that the first apply creates an empty secret, and ECR refuses a pull-through cache rule
-whose credential does not validate. So the Docker Hub rule is held behind `enable_dockerhub_cache`,
-default false. The sequence is:
+whose credential does not validate. The Docker Hub rule is held behind `enable_dockerhub_cache`, on
+by default since ADR 0080, so the first window on a new account turns it off. `mise run up` checks
+the secret's version list before it arms the timer and stops with this instruction when the secret
+is missing or empty. The sequence is:
 
-1. Apply with the default. Three cache rules and an empty secret are created.
+1. First window: `TF_VAR_enable_dockerhub_cache=false TF_VAR_vllm_image_from_cache=false mise run up
+   ...`. Three cache rules and an empty secret are created, and the vLLM image comes from Docker Hub.
 2. Put the value into the secret by hand, inside a cloud window. It is an "other type of secret"
    with two key/value pairs, `username` and `accessToken`, the token being a Docker Hub access
    token rather than the account password. Keep the default `aws/secretsmanager` encryption key:
    ECR does not support a customer managed key for these secrets.
-3. Apply again with `enable_dockerhub_cache = true`, which creates the fourth rule.
+3. From the next window on, `mise run up` with the defaults creates the fourth rule, and the vLLM
+   image comes through it.
+
+For step 2 a Docker Hub personal access token with read-only access to public repositories is enough,
+because the vLLM repository is public. This puts it in without the token touching a command line,
+shell history or a file:
+
+```sh
+printf 'Docker ID: '; read -r DH_USER
+printf 'Docker Hub token (not shown): '; read -rs DH_TOKEN; echo
+printf '{"username":"%s","accessToken":"%s"}' "$DH_USER" "$DH_TOKEN" |
+  aws secretsmanager put-secret-value \
+    --secret-id ecr-pullthroughcache/llm-eks-docker-hub \
+    --secret-string file:///dev/stdin \
+    --query '{Name:Name,VersionId:VersionId}' --output table
+unset DH_USER DH_TOKEN
+```
 
 The secret name is fixed at `ecr-pullthroughcache/llm-eks-docker-hub`. The `ecr-pullthroughcache/`
 prefix is mandatory, not cosmetic: without it ECR will not accept the ARN and the console will not

@@ -27,9 +27,11 @@ window at least once.
   streams the pre-quantized FP8 checkpoint `RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic` from S3 with the Run:ai
   Model Streamer onto a node whose NVMe instance store holds the image (ADR 0075 to 0078); the FP16 weights,
   an init-container copy and online FP8 (`vllm_quantization = "fp8_per_tensor"`, ADR 0071) remain options.
-- `vllm_image_from_cache` in `infra/cluster`, off by default: the vLLM image comes through the ECR
-  pull-through cache's Docker Hub rule, pinned to its linux/amd64 digest, and the Karpenter node role may
-  create repositories under that rule's prefix (ADR 0080).
+- The vLLM image comes through the ECR pull-through cache's Docker Hub rule by default
+  (`vllm_image_from_cache` in `infra/cluster`, `enable_dockerhub_cache` in `infra/bootstrap`), pinned to its
+  linux/amd64 digest, and the Karpenter node role may create repositories under that rule's prefix. Window 6
+  measured the same pull time as Docker Hub directly; the reason is independence from Docker Hub's pull
+  limits during a window (ADR 0080). `up` checks the Docker Hub secret has a value before it arms the timer.
 - k6 load profiles at concurrency 1, 8 and 32 (`mise run bench`), an in-cluster availability probe
   (ADR 0073), and a Spot interruption drill that goes through Karpenter's interruption queue rather than
   AWS FIS (ADR 0072).
