@@ -380,8 +380,9 @@ cluster pulls is meant to come through the ECR pull-through cache, the Docker Hu
 a credential a human puts in by hand inside a window, and until that is standing the chart names the
 upstream Docker Hub repositories. ADR 0024 is the decision. Both images are pinned by tag and the vLLM
 one by digest as well, so what runs cannot change under a retag. When the cache is applied with the
-Docker Hub rule enabled, the finding goes away on its own and the `.trivyignore` entry should be
-deleted rather than kept.
+Docker Hub rule enabled and both images default to it, the finding goes away on its own and the
+`.trivyignore` entry should be deleted rather than kept. The vLLM image can take that path today behind
+the root variable `vllm_image_from_cache`, off by default (ADR 0080).
 
 The ignore file is scoped to this directory deliberately. `mise run lint` runs one `trivy config` per
 stack with the stack as the working directory, and trivy reads the `.trivyignore` from the working

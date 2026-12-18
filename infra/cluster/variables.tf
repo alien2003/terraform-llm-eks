@@ -469,3 +469,32 @@ variable "weights_repo" {
   type        = string
   default     = "RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic"
 }
+
+variable "vllm_image_from_cache" {
+  description = <<-EOT
+    Pull the vLLM image through the ECR pull-through cache's Docker Hub rule
+    instead of from Docker Hub. Needs infra/bootstrap applied with
+    enable_dockerhub_cache = true, which needs the Docker Hub credential in its
+    secret first. Off by default until a window has measured a cache miss and a
+    cache hit (ADR 0080). Switched inside a window with TF_VAR_vllm_image_from_cache.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "vllm_cache_image_digest" {
+  description = <<-EOT
+    Digest the vLLM image is pinned to when it comes through the cache. This is
+    the linux/amd64 manifest of the same v0.28.0 tag, not the manifest list the
+    platform layer pins: pulling a manifest list through a pull-through cache
+    caches every architecture in it, and the arm64 image would add 9.7 GB of ECR
+    storage that no node here can run (ADR 0080).
+  EOT
+  type        = string
+  default     = "sha256:2286e8533ca8b6bc777594bae30524f1426ba46ca21797524e06df6a94b06635"
+
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.vllm_cache_image_digest))
+    error_message = "vllm_cache_image_digest must be a sha256 digest: sha256: followed by 64 lowercase hex characters."
+  }
+}

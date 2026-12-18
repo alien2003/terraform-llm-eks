@@ -4,7 +4,8 @@ Date: 2026-09-08
 
 ## Status
 
-Accepted.
+Accepted. Amended by ADR 0080: no image went through the cache until then, and the vLLM image now can,
+behind `vllm_image_from_cache`.
 
 ## Context
 
