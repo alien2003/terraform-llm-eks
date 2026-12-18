@@ -4,8 +4,9 @@ Date: 2026-09-08
 
 ## Status
 
-Accepted. Amended by ADR 0080: no image went through the cache until then, and the vLLM image now can,
-behind `vllm_image_from_cache`.
+Accepted. Amended by ADR 0080: no image went through the cache until then, and the vLLM image now does by
+default. `enable_dockerhub_cache` is on by default since then; the first window on a new account still runs
+with it off, as described below, and `mise run up` says so when the secret has no value.
 
 ## Context
 
