@@ -332,9 +332,10 @@ variable "inference_namespace" {
 }
 
 variable "vllm_image" {
-  description = "vLLM server image repository."
+  description = "vLLM server image repository. The root passes the ECR cache repository here when vllm_image_from_cache is on, and null otherwise."
   type        = string
   default     = "vllm/vllm-openai"
+  nullable    = false
 }
 
 variable "vllm_image_tag" {
@@ -350,6 +351,7 @@ variable "vllm_image_digest" {
   EOT
   type        = string
   default     = "sha256:61fc8a896b0a4fbbbdc063bc4b0dbc25ce98e02b5050c24aeb7830ac02039b14"
+  nullable    = false
 }
 
 variable "weights_sync_image" {

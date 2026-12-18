@@ -65,10 +65,17 @@ module "platform" {
   vllm_quantization        = var.vllm_quantization
   weights_repo             = var.weights_repo
 
+  # null keeps the platform layer's own defaults: Docker Hub and the manifest-list
+  # digest. ecr_cache.tf has the other side.
+  vllm_image        = local.vllm_cache_enabled ? local.vllm_cache_image : null
+  vllm_image_digest = local.vllm_cache_enabled ? var.vllm_cache_image_digest : null
+
   # The graph would order most of this correctly on its own through the arguments
   # above, but not all of it: the module's IAM roles and Pod Identity associations
   # reference the cluster by name only, and a Pod Identity association against a
   # cluster whose node group is not up yet is an association nothing can use. Both
-  # dependencies are stated rather than inferred.
-  depends_on = [module.eks, module.karpenter]
+  # dependencies are stated rather than inferred. The cache policy is listed for
+  # the same reason: the vLLM pod's first pull is a cache miss that needs it, and
+  # nothing in the arguments above refers to it.
+  depends_on = [module.eks, module.karpenter, aws_iam_role_policy.karpenter_node_ecr_cache]
 }

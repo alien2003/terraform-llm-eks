@@ -23,8 +23,8 @@
 # `amazon/aws-cli`. Neither is on trivy's default trusted-registry list because
 # both are Docker Hub repositories.
 #
-# This is deliberate and it is a decision already recorded: every image this
-# cluster pulls goes through the ECR pull-through cache, and the Docker Hub rule
+# This is deliberate and it is a decision already recorded: images are meant to
+# come through the ECR pull-through cache, and the Docker Hub rule
 # behind it needs a Secrets Manager credential that is filled in by hand inside a
 # cloud window. ADR 0024, docs/adr/0024-ecr-cache-credentials-live-in-a-secret-this-stack-creates.md,
 # is the decision and the two-phase apply it implies.
@@ -35,8 +35,8 @@
 # pinned by tag, and the vLLM image by digest as well, so what runs cannot change
 # under a retag.
 #
-# Revisit when the pull-through cache is applied with the Docker Hub rule
-# enabled: at that point the images resolve from the account's own ECR registry,
-# this finding disappears on its own, and this entry should be deleted rather
-# than kept.
+# The vLLM image can now come through the cache, behind the root variable
+# vllm_image_from_cache (ADR 0080), but the chart's default and the init
+# container still name Docker Hub, which is what trivy scans. Delete this entry
+# when both default to the cache rather than keeping it.
 KSV-0125

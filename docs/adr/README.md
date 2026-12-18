@@ -19,6 +19,7 @@ Numbers are grouped by subject:
 | 0050 to 0059 | Scripts, tasks and the test suite |
 | 0060 to 0069 | Scripts, tasks and the test suite, continued |
 | 0070 to 0079 | Scripts, tasks and the test suite, continued |
+| 0080 to 0089 | Scripts, tasks and the test suite, continued |
 
 Gaps in the numbering are normal. A number is never reused, so a record that was written and then dropped
 leaves a hole, and the hole is more honest than renumbering everything after it.
