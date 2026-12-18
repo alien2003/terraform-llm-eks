@@ -4,9 +4,10 @@ Date: 2026-12-18
 
 ## Status
 
-Proposed. `vllm_image_from_cache` in `infra/cluster` is false by default. It becomes the default, or this
-record is withdrawn, after a window has measured a cache miss and a cache hit. Amends ADR 0024, which says
-every image goes through the cache; none does yet.
+Accepted 2026-12-18, after window 6 measured a cache miss and a cache hit. Both switches are on by default:
+`enable_dockerhub_cache` in `infra/bootstrap` and `vllm_image_from_cache` in `infra/cluster`. The reason is
+independence from Docker Hub during a window, not speed and not money; the measurement below shows neither
+moved. Amends ADR 0024, which says every image goes through the cache; the vLLM image now does.
 
 ## Context
 
@@ -28,7 +29,11 @@ What the cache would buy:
   storage at $0.10/GB-month.
 - Speed: unknown. Window 5 pulled at about 63 MB/s onto NVMe, which looks like sequential download plus
   decompression rather than a registry limit. A cache hit may be no faster. Only a measurement settles it.
-- Independence from Docker Hub's anonymous pull limits during a window, which has not bitten yet.
+- Independence from Docker Hub during a window. The nodes pull anonymously, and Docker Hub limits anonymous
+  pulls to 100 per 6 hours per IPv4 address. Every node in the private subnets leaves through the one NAT
+  gateway address. Through the cache, Docker Hub is asked only on a miss or on ECR's daily check, with the
+  account's token (200 pulls per 6 hours for a free personal account), and if Docker Hub cannot answer, ECR
+  serves the last cached image. The limit has not bitten yet.
 
 Two details decide the shape:
 
@@ -59,20 +64,51 @@ Sources:
 <https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html>,
 <https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache-iam.html>,
 <https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache-working-pulling.html>,
-<https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonEC2ContainerRegistryPullOnly.html>.
+<https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonEC2ContainerRegistryPullOnly.html>,
+<https://docs.docker.com/docker-hub/usage/pulls/>.
+
+## Measurement
+
+Window 6, 2026-12-18. Same configuration in every column: g6.2xlarge Spot, NVMe RAID0, S3 streamer, FP8
+checkpoint, vLLM v0.28.0. The first column is the second cold start of window 5, from Docker Hub directly.
+Each run is on a fresh node.
+
+| Phase | Docker Hub | ECR, miss | ECR, hit |
+| --- | --- | --- | --- |
+| Image pull and container start | 139 s | 140 s | 145 s |
+| kubelet `Pulled` | 2m17.522s | 2m17.8s | 2m23.657s |
+| From the node request to Ready | 354 s | 338 s | 356 s |
+
+The three pulls are the same within the spread of one run each. On the miss, ECR created the repository
+81 s after the wake and finished importing 69 s before the kubelet finished pulling, so the miss costs
+nothing over Docker Hub directly. The hit gains nothing either: about 63 MB/s whatever the registry, which
+puts the limit on the node, in decompressing and unpacking the layers. That is the lever left, and it is a
+separate question from the registry.
+
+ECR holds one image, the linux/amd64 manifest, 8,634,297,206 bytes. CloudTrail shows `CreateRepository`
+made by `AWSServiceRoleForECRTemplate`, as the pull-through cache page says the service-linked role does.
+Whether ECR also checks the pulling principal's `ecr:CreateRepository` is not visible in the trail. The node
+role policy stays, because the IAM page for pull-through cache asks for it, and a window spent removing it
+to find out would buy nothing.
 
 ## Consequences
 
-- Turning it on is three steps in one window: the Docker Hub credential goes into the secret by hand,
-  `infra/bootstrap` is applied with `enable_dockerhub_cache = true`, and `infra/cluster` with
-  `vllm_image_from_cache = true`. `mise run up` applies bootstrap on every run, so both are passed as
-  `TF_VAR_` variables for the whole window. A later `up` without `TF_VAR_enable_dockerhub_cache` plans to
-  remove the Docker Hub rule again. The cached repository and its images stay.
+- The Docker Hub credential goes into the secret by hand, once, inside a window. On a new account the secret
+  does not exist before the first bootstrap apply, so the first window runs with
+  `TF_VAR_enable_dockerhub_cache=false TF_VAR_vllm_image_from_cache=false`. `mise run up` checks the
+  secret's version list (never its value) before it arms the timer and stops with that instruction when
+  there is no current version. `mise run down` reads from the state whether the window used the cache and
+  destroys with the same value.
+- Turning the cache off is both variables false for the whole window. One without the other is refused by
+  `up`: the cluster reads the rule's prefix, which exists only with the rule.
 - The cached repository is created by ECR, not by Terraform, and outlives the cluster. The repository
   creation template from ADR 0024 gives it a lifecycle policy, and `mise run audit` already reports storage
   under the cache prefix. About 8.63 GB at $0.10/GB-month while it stands.
 - A cached tag is checked against Docker Hub at most once every 24 hours. If the token expires or is revoked,
   ECR keeps serving the last cached image, so an expired token shows up as a failed first pull of a new tag,
   not as a broken window.
+- Money is neutral to slightly worse: no NAT bytes saved, about $0.86 a month of ECR storage while the
+  cached image stands, and a token to renew every 90 days. An expired token breaks only the first pull of a
+  new tag.
 - `KSV-0125` stays accepted in the platform layer: the chart's default still names Docker Hub, and so does the
   weights-staging init container.

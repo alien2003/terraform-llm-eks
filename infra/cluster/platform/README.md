@@ -381,8 +381,9 @@ a credential a human puts in by hand inside a window, and until that is standing
 upstream Docker Hub repositories. ADR 0024 is the decision. Both images are pinned by tag and the vLLM
 one by digest as well, so what runs cannot change under a retag. When the cache is applied with the
 Docker Hub rule enabled and both images default to it, the finding goes away on its own and the
-`.trivyignore` entry should be deleted rather than kept. The vLLM image can take that path today behind
-the root variable `vllm_image_from_cache`, off by default (ADR 0080).
+`.trivyignore` entry should be deleted rather than kept. The vLLM image takes that path by default
+through the root variable `vllm_image_from_cache` (ADR 0080); the entry stays for the chart's own default
+and for the init container's image.
 
 The ignore file is scoped to this directory deliberately. `mise run lint` runs one `trivy config` per
 stack with the stack as the working directory, and trivy reads the `.trivyignore` from the working

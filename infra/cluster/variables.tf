@@ -473,13 +473,15 @@ variable "weights_repo" {
 variable "vllm_image_from_cache" {
   description = <<-EOT
     Pull the vLLM image through the ECR pull-through cache's Docker Hub rule
-    instead of from Docker Hub. Needs infra/bootstrap applied with
+    instead of from Docker Hub. On by default (ADR 0080): not for speed, which
+    window 6 measured as the same, but so that a window does not depend on Docker
+    Hub's pull limits or availability. Needs infra/bootstrap applied with
     enable_dockerhub_cache = true, which needs the Docker Hub credential in its
-    secret first. Off by default until a window has measured a cache miss and a
-    cache hit (ADR 0080). Switched inside a window with TF_VAR_vllm_image_from_cache.
+    secret first. Set TF_VAR_vllm_image_from_cache=false together with
+    TF_VAR_enable_dockerhub_cache=false to pull from Docker Hub directly.
   EOT
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "vllm_cache_image_digest" {

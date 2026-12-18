@@ -168,6 +168,12 @@ hand and the only one the administrator role is used for. Everything after it ha
 destroys only the cluster, so the buckets and the cache survive between windows. Each stack has its own
 README with the variables it expects.
 
+The vLLM image comes through the ECR pull-through cache's Docker Hub rule, which needs a Docker Hub access
+token in a secret that `infra/bootstrap` creates empty. So the first window on a new account runs with the
+cache off, `TF_VAR_enable_dockerhub_cache=false TF_VAR_vllm_image_from_cache=false mise run up ...`, and the
+token goes into the secret by hand during it. `infra/bootstrap/README.md` has the command. `mise run up`
+checks the secret before it arms the timer and stops with that instruction while the secret is empty.
+
 I would read `infra/guardrails/README.md` before applying anything. That stack is the one whose failure mode
 is a bill.
 
@@ -218,6 +224,12 @@ The 204 s in the second run is EC2 having no Spot capacity for the first request
 three minutes later and got one. It belongs to Spot, not to the change, which is why the last row
 starts the clock at the request that got the node. The model load itself went from 113 s to 14 s. The
 image pull is now the longest phase that the project controls, and it no longer waits on the disk.
+
+On 2026-12-18 I pulled the same image through the ECR pull-through cache instead, on two more fresh nodes:
+once with the cache empty and once with the image in it. Image pull and container start took 140 s and
+145 s, against 139 s from Docker Hub. The registry is not the limit; most likely the node is, unpacking
+the layers at about the same rate whichever registry serves them. The cache is on by default anyway, so
+that a window does not depend on Docker Hub's anonymous pull limit (ADR 0080).
 
 ## What a Spot interruption costs here
 

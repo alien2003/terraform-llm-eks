@@ -186,6 +186,13 @@ for stack in $DESTROY_STACKS; do
         secret_arn="arn:$(partition):secretsmanager:$WORK_REGION:$(account_id):secret:$GRAFANA_SECRET_NAME-absent"
       fi
       destroy_args+=(-var "grafana_admin_secret_arn=$secret_arn")
+      # vllm_image_from_cache is on by default and reads the Docker Hub rule's prefix
+      # from SSM, which is only there while bootstrap keeps the rule (ADR 0080). The
+      # destroy is given the value the apply used, read from what the apply left in
+      # state, so a window opened with the cache off closes without that parameter.
+      if ! grep -q '^aws_iam_role_policy\.karpenter_node_ecr_cache\[' <<<"$state"; then
+        destroy_args+=(-var vllm_image_from_cache=false)
+      fi
     else
       destroy_args+=(-var platform_enabled=false)
     fi

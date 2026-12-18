@@ -31,13 +31,15 @@ variable "ecr_cache_prefix" {
 
 variable "enable_dockerhub_cache" {
   description = <<-EOT
-    Create the Docker Hub pull-through cache rule. Leave this false on the first
-    apply: the rule is only accepted once the Secrets Manager secret this stack
-    creates actually holds a username/accessToken pair, and that value is put in
-    by hand. Flip it to true on a later apply. See the README.
+    Create the Docker Hub pull-through cache rule. On by default: the vLLM image
+    comes through it (ADR 0080). ECR only accepts the rule once the Secrets
+    Manager secret this stack creates holds a username/accessToken pair, and that
+    value is put in by hand, so the very first apply on a new account runs with
+    this false. `mise run up` checks the secret before it arms the timer and says
+    which way to go. See the README.
   EOT
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "state_noncurrent_version_expiration_days" {
