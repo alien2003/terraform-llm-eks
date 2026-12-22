@@ -52,6 +52,7 @@ resource "helm_release" "nodepools" {
       gpu_cpu_limit               = var.gpu_nodepool_cpu_limit
       gpu_volume_size             = local.gpu_volume_size
       gpu_instance_store_policy   = var.gpu_instance_store_policy
+      gpu_fast_image_pull         = var.gpu_fast_image_pull
       general_instance_types_json = jsonencode(var.general_instance_types)
       general_cpu_limit           = var.general_nodepool_cpu_limit
     })

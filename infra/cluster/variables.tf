@@ -397,6 +397,17 @@ variable "gpu_instance_store_policy" {
   }
 }
 
+variable "gpu_fast_image_pull" {
+  description = <<-EOT
+    SOCI parallel pull and unpack on GPU nodes, through nodeadm's FastImagePull
+    feature gate. false, the default, pulls with containerd's own snapshotter, as
+    every window up to 6 ran. Set TF_VAR_gpu_fast_image_pull=true for `mise run up`
+    to measure it (ADR 0081).
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "vllm_quantization" {
   description = <<-EOT
     Online quantization vLLM applies to the FP16 weights at load, passed as

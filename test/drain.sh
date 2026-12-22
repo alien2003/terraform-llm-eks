@@ -140,6 +140,24 @@ else
   check PASS "instance store enum" "RAID1 refused by the CRD"
 fi
 
+# SOCI parallel pull is off by default (ADR 0081): the stored GPU class carries no
+# userData. With the switch on, the CRD must accept the class and keep the
+# NodeConfig with the FastImagePull gate as written.
+stored_user_data="$(kubectl get ec2nodeclasses.karpenter.k8s.aws "$gpu_class" -o jsonpath='{.spec.userData}')"
+if [ -z "$stored_user_data" ]; then
+  check PASS "fast image pull off" "$gpu_class has no userData by default"
+else
+  check FAIL "fast image pull off" "$gpu_class has userData by default"
+fi
+fip_user_data="$(helm template t "$CHART_DIR/llm-eks-nodepools" --namespace "$NS" \
+  --set gpu.fastImagePull=true --show-only templates/ec2nodeclass-gpu.yaml |
+  kubectl apply --dry-run=server -o jsonpath='{.spec.userData}' -f - 2>"$WORK_DIR/fip.err" || true)"
+if grep -q 'FastImagePull: true' <<<"$fip_user_data"; then
+  check PASS "fast image pull on" "the CRD accepts the class with the FastImagePull NodeConfig"
+else
+  check FAIL "fast image pull on" "not stored: $(head -c 200 "$WORK_DIR/fip.err" | tr '\n' ' ')"
+fi
+
 # ------------------------------------------------------------------ the drain
 # shellcheck source=scripts/lib/drain.sh
 . "$REPO_ROOT/scripts/lib/drain.sh"
