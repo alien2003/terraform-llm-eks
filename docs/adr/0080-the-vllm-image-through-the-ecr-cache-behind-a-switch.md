@@ -103,11 +103,12 @@ to find out would buy nothing.
   `up`: the cluster reads the rule's prefix, which exists only with the rule.
 - The cached repository is created by ECR, not by Terraform, and outlives the cluster. The repository
   creation template from ADR 0024 gives it a lifecycle policy, and `mise run audit` already reports storage
-  under the cache prefix. About 8.63 GB at $0.10/GB-month while it stands.
+  under the cache prefix. The image is 8,634,297,206 bytes (8.04 GiB), and Cost Explorer bills it at
+  $0.026 a day while it stands (2026-12-19 and 12-20).
 - A cached tag is checked against Docker Hub at most once every 24 hours. If the token expires or is revoked,
   ECR keeps serving the last cached image, so an expired token shows up as a failed first pull of a new tag,
   not as a broken window.
-- Money is neutral to slightly worse: no NAT bytes saved, about $0.86 a month of ECR storage while the
+- Money is neutral to slightly worse: no NAT bytes saved, about $0.80 a month of ECR storage while the
   cached image stands, and a token to renew every 90 days. An expired token breaks only the first pull of a
   new tag.
 - `KSV-0125` stays accepted in the platform layer: the chart's default still names Docker Hub, and so does the
