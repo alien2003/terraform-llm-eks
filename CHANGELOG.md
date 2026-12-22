@@ -32,6 +32,8 @@ window at least once.
   linux/amd64 digest, and the Karpenter node role may create repositories under that rule's prefix. Window 6
   measured the same pull time as Docker Hub directly; the reason is independence from Docker Hub's pull
   limits during a window (ADR 0080). `up` checks the Docker Hub secret has a value before it arms the timer.
+- `gpu_fast_image_pull` in `infra/cluster`, off by default: GPU nodes pull through the SOCI snapshotter in
+  parallel pull and unpack mode, through nodeadm's `FastImagePull` feature gate. Not measured yet (ADR 0081).
 - k6 load profiles at concurrency 1, 8 and 32 (`mise run bench`), an in-cluster availability probe
   (ADR 0073), and a Spot interruption drill that goes through Karpenter's interruption queue rather than
   AWS FIS (ADR 0072).

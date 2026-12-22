@@ -36,6 +36,19 @@ spec:
         volumeType: gp3
         encrypted: true
         deleteOnTermination: true
+  {{- if eq (toString .Values.gpu.fastImagePull) "true" }}
+  # nodeadm's FastImagePull gate: containerd pulls through the SOCI snapshotter
+  # in parallel pull and unpack mode, with the settings nodeadm writes itself.
+  # Karpenter merges this NodeConfig with its own; featureGates is not a field it
+  # sets. https://karpenter.sh/docs/concepts/nodeclasses/ under spec.userData,
+  # and ADR 0081.
+  userData: |
+    apiVersion: node.eks.aws/v1alpha1
+    kind: NodeConfig
+    spec:
+      featureGates:
+        FastImagePull: true
+  {{- end }}
   metadataOptions:
     httpEndpoint: enabled
     httpProtocolIPv6: disabled

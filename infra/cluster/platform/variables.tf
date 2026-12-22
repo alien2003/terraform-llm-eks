@@ -184,6 +184,19 @@ variable "gpu_instance_store_policy" {
   }
 }
 
+variable "gpu_fast_image_pull" {
+  description = <<-EOT
+    Turns on nodeadm's FastImagePull feature gate on GPU nodes: containerd pulls
+    through the SOCI snapshotter in parallel pull and unpack mode, with the
+    settings nodeadm itself writes for the AMI. nodeadm ignores the gate below
+    4 vCPU or 7 GiB. Meant for gpu_instance_store_policy "RAID0", where the SOCI
+    root is on the NVMe array; on the gp3 root nodeadm asks for 600 MiB/s, which
+    this stack does not configure. ADR 0081.
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "system_node_label_key" {
   description = "Label key the managed node group carries. Everything in the platform layer that must not sit on a GPU node selects on it."
   type        = string

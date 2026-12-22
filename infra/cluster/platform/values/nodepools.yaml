@@ -20,6 +20,7 @@ gpu:
   cpuLimit: ${gpu_cpu_limit}
   volumeSize: "${gpu_volume_size}"
   instanceStorePolicy: "${gpu_instance_store_policy}"
+  fastImagePull: ${gpu_fast_image_pull}
 
 general:
   instanceTypes: ${general_instance_types_json}

@@ -59,6 +59,9 @@ gpu:
   # the gp3 root, whose 125 MiB/s baseline is what both the weights copy and the
   # model load ran at (ADR 0075). Empty leaves Karpenter's default, root only.
   instanceStorePolicy: RAID0
+  # SOCI parallel pull and unpack through nodeadm's FastImagePull feature gate.
+  # Off until a window measures it (ADR 0081).
+  fastImagePull: false
   # WhenEmpty, not WhenEmptyOrUnderutilized. An underutilized GPU node is the
   # normal state between two benchmark runs, and replacing it costs a model load
   # measured in minutes.
