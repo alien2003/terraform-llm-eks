@@ -19,6 +19,12 @@ kinds of nodes, how the model is served and how it scales to zero, with the deci
 drilled, the two timers and the one time they fired for real, and the alarm thresholds.
 [Window protocol](Window-protocol.md) is what happens between an approval and a closed window, step by step.
 
+[Running it yourself](Running-it-yourself.md) is the order to do it in on a new account, from the local
+checks to the first window with the cache off and the last teardown.
+
+[Benchmarks](Benchmarks.md) has throughput, latency and cost per million tokens for FP16 and FP8 on one L4,
+and how they were measured.
+
 [Cold start](Cold-start.md) has every measured cold start, phase by phase, and what each change did to it.
 [Windows and costs](Windows-and-costs.md) lists every cloud window so far, what happened in it and what it
 cost according to Cost Explorer.
