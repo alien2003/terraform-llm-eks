@@ -25,6 +25,12 @@ checks to the first window with the cache off and the last teardown.
 [Benchmarks](Benchmarks.md) has throughput, latency and cost per million tokens for FP16 and FP8 on one L4,
 and how they were measured.
 
+[Spot interruption](Spot-interruption.md) is what one interruption warning did to the service, minute by
+minute, and why the replacement never arrived.
+
+[Observability](Observability.md) lists what is collected, the panels on both dashboards and what to look at
+first.
+
 [Cold start](Cold-start.md) has every measured cold start, phase by phase, and what each change did to it.
 [Windows and costs](Windows-and-costs.md) lists every cloud window so far, what happened in it and what it
 cost according to Cost Explorer.
