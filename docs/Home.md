@@ -15,6 +15,10 @@ window protocol. It is the front door and this page is not a substitute for it.
 [Architecture](Architecture.md) is the map: the three stacks and what each one holds, the network, the two
 kinds of nodes, how the model is served and how it scales to zero, with the decision record behind each part.
 
+[Cold start](Cold-start.md) has every measured cold start, phase by phase, and what each change did to it.
+[Windows and costs](Windows-and-costs.md) lists every cloud window so far, what happened in it and what it
+cost according to Cost Explorer.
+
 [Conventions](conventions.md) covers names, tags, the shape of a stack, how a change reaches `main`,
 and how decision records are written.
 
