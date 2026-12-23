@@ -4,9 +4,9 @@ Date: 2026-12-22
 
 ## Status
 
-Proposed. Adds `gpu_fast_image_pull` (default `false`) to `infra/cluster` and the platform layer. Nothing has
-run in the account with it on. Becomes Accepted, or is withdrawn, after one window measures a cold start with
-it on.
+Rejected as a default, 2026-12-23. The switch `gpu_fast_image_pull` stays in `infra/cluster` and the
+platform layer, off by default. Window 7 measured one cold start with it on (see Measured result below):
+the pull was about 10 s shorter and the cold start was not shorter at all.
 
 ## Context
 
@@ -70,6 +70,32 @@ same 63 MB/s is about 74 s, with the other two large layers unpacking beside it.
 chunked fetch removes it and the pull lands lower. The estimate written down before any window is a kubelet
 `Pulled` of 45 to 80 s, against about 138 s now: 60 to 90 s off a best cold start of 340 s.
 
+## Measured result, window 7
+
+One wake on 2026-12-23, a fresh g6.2xlarge Spot node in us-east-1a, the image already in the ECR cache,
+`TF_VAR_gpu_fast_image_pull=true`. Read on the node through `kubectl debug`: containerd had
+`snapshotter = "soci"`, and the SOCI config was nodeadm's, parallel pull and unpack with 20 downloads and
+12 unpacks per image, 16 MB chunks, unpigz for gzip. So the gate did what it says.
+
+| | Window 6, ECR miss | Window 6, ECR hit | Window 7, ECR hit, SOCI |
+| --- | --- | --- | --- |
+| kubelet `Pulled` | 137.8 s | 143.7 s | 130.0 s |
+| Image pull and container start | 140 s | 145 s | 132 s |
+| Node request to vLLM Ready | 338 s | 356 s | 347 s |
+
+The pull came in 8 to 14 s under window 6, far from the 45 to 80 s estimated above, and the cold start from
+the node request was 9 s longer than window 6's best. One run each; the differences are within what this
+project can tell apart.
+
+The node exporter shows where the time went. Network receive ran at 96 to 138 MB/s and was done about 75 s
+into the pull, so the parallel download worked. For the next minute the array took writes at about 200 MB/s
+with the network near zero, one to two of eight cores busy and up to 2.7 cores in iowait. That tail is
+the largest layer, 4.63 GB, unpacking as one stream: parallel unpack helps with many layers, and this image
+has one that holds more than half its bytes.
+
+Of the two cases in the expected effect section, the first one holds: fetching was not the limit, unpacking
+the largest layer is, and SOCI's parallelism does not reach inside a layer.
+
 ## Verification before merge
 
 - `helm template` with the switch off renders no `userData`; with it on, the block above.
@@ -84,8 +110,9 @@ chunked fetch removes it and the pull lands lower. The estimate written down bef
   snapshotter it booted with; the switch applies to the next node.
 - Every image on a GPU node goes through SOCI, the weights-staging init container and the DaemonSets
   included. They are small next to the vLLM image.
-- The kubelet event does not say which snapshotter pulled. The pull time is the signal: the three runs so far
-  spread over 6 s, so a drop of tens of seconds is not noise.
+- The kubelet event does not say which snapshotter pulled. The pull time is the signal: the three runs before
+  window 7 spread over 6 s, so a drop of tens of seconds would not have been noise. Window 7 dropped about
+  10 s.
 - More CPU and disk I/O during the pull, on a node where nothing else runs yet. No cost per hour.
 - If the gate breaks a node (never Ready, or an image that does not unpack), the window's abort path is the
   usual one, and the switch goes back to false.
