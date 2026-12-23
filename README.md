@@ -15,9 +15,10 @@ shell, not a note in a wiki. It is described below because it is the interesting
 ## Status
 
 Built and exercised. Every stack has been applied to a real account and torn down again inside cloud
-windows, the last of which closed on 2026-12-16 with a clean audit. The model has served requests on a
-Spot L4, the benchmark table below is measured rather than projected, and the Spot interruption drill has
-been run once. The guardrails and the bootstrap buckets are still up; they come down last.
+windows, the last of which closed on 2026-12-23 with a clean audit. The model has served requests on a
+Spot L4, the benchmark table and the cold start figures below are measured rather than projected, and the
+Spot interruption drill has been run once. The guardrails and the bootstrap stack (buckets, the ECR cache and
+the one cached image) are still up; they come down last.
 
 ## The money-safety design
 
