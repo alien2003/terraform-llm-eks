@@ -231,6 +231,11 @@ once with the cache empty and once with the image in it. Image pull and containe
 the layers at about the same rate whichever registry serves them. The cache is on by default anyway, so
 that a window does not depend on Docker Hub's anonymous pull limit (ADR 0080).
 
+On 2026-12-23 I turned on SOCI parallel pull and unpack for the GPU node (`gpu_fast_image_pull`) and woke it
+once more. The download finished in about 75 s, but image pull and container start still took 132 s, and
+from the node request to Ready 347 s. The largest layer, 4.63 GB, unpacks as one stream whatever pulls it.
+The switch stays, off by default (ADR 0081).
+
 ## What a Spot interruption costs here
 
 I sent one Spot interruption warning to the only GPU node, through Karpenter's own queue (ADR 0072), and

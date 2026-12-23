@@ -33,7 +33,8 @@ window at least once.
   measured the same pull time as Docker Hub directly; the reason is independence from Docker Hub's pull
   limits during a window (ADR 0080). `up` checks the Docker Hub secret has a value before it arms the timer.
 - `gpu_fast_image_pull` in `infra/cluster`, off by default: GPU nodes pull through the SOCI snapshotter in
-  parallel pull and unpack mode, through nodeadm's `FastImagePull` feature gate. Not measured yet (ADR 0081).
+  parallel pull and unpack mode, through nodeadm's `FastImagePull` feature gate. Measured once: about 10 s off
+  the pull, no change to the cold start, so it stays off (ADR 0081).
 - k6 load profiles at concurrency 1, 8 and 32 (`mise run bench`), an in-cluster availability probe
   (ADR 0073), and a Spot interruption drill that goes through Karpenter's interruption queue rather than
   AWS FIS (ADR 0072).
