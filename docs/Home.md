@@ -12,6 +12,9 @@ sync.
 The repository README explains what the project is, the three layers of the money-safety design, and the
 window protocol. It is the front door and this page is not a substitute for it.
 
+[Architecture](Architecture.md) is the map: the three stacks and what each one holds, the network, the two
+kinds of nodes, how the model is served and how it scales to zero, with the decision record behind each part.
+
 [Conventions](conventions.md) covers names, tags, the shape of a stack, how a change reaches `main`,
 and how decision records are written.
 
@@ -33,5 +36,6 @@ The cross-cutting ones are worth reading first:
 
 ## Results
 
-The README has the measured benchmark table (FP16 and FP8, one L4 on Spot) and what one Spot interruption
-did to the service. The evidence behind each is in ADR 0071 and ADR 0072.
+The README has the measured benchmark table (FP16 and FP8, one L4 on Spot), the cold start and what changed
+it, and what one Spot interruption did to the service. The evidence behind each is in ADR 0071, ADR 0075 to
+ADR 0081, and ADR 0072.
