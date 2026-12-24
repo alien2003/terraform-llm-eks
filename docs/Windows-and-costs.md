@@ -11,7 +11,7 @@ The spend figures are Cost Explorer's, not my estimates, unless the row says oth
 (usage only, before credits), minus the idle cost of what stands between windows, so each figure is what the
 window itself added. The account has Free Tier credits, $100 at sign-up and $60 more from the Free Tier
 activities, and every cent so far has been paid from them: November's gross was $3.22 and December's to the
-21st $6.93, with a net bill of $0 both months.
+23rd $7.53, with a net bill of $0 both months.
 
 | Date | Window | What happened | Spend |
 | --- | --- | --- | --- |
@@ -32,10 +32,7 @@ activities, and every cent so far has been paid from them: November's gross was 
 | 2026-12-16 | 4 | Spot interruption drill: no replacement node in 35 minutes | $0.60 |
 | 2026-12-17 | 5 | Cold start before and after NVMe RAID0, the S3 streamer and the FP8 checkpoint | $0.76 |
 | 2026-12-18 | 6 | Cold start with the vLLM image through the ECR cache, empty and filled | $0.58 |
-| 2026-12-23 | 7 | Cold start with SOCI parallel pull | about $0.50, estimated |
-
-Window 7's figure is my estimate from the hourly rates and the CloudTrail times. Cost Explorer posts a day
-late; the row gets the real figure once it does.
+| 2026-12-23 | 7 | Cold start with SOCI parallel pull | $0.44 |
 
 ## Between windows
 
@@ -48,8 +45,9 @@ $0.0259, S3 $0.0167, Secrets Manager $0.0129). Those three lines are the whole i
 
 Before every window I write an estimate from `scripts/rates.json` (the hourly prices, each with its source and
 the date it was read) and afterwards recompute it from the CloudTrail times. For the December windows, Cost
-Explorer came in between 3% under and 11% over the recomputed estimate. The gap is nearly always the same two
+Explorer came in between 12% under and 11% over the recomputed estimate. The gap is nearly always the same two
 lines: NAT gateway data processing and EBS, which the hourly rates leave out or round down, and the NAT
-gateway being billed for every started hour.
+gateway being billed for every started hour. The one window that came in well under, window 7, did so because
+its Spot hour billed at $0.792 while the estimate assumed the $0.9289 upper-bound rate.
 
 No window came near its approved maximum. The largest was window 3, $1.73 against an approval of $7.
