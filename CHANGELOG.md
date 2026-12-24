@@ -48,6 +48,10 @@ window at least once.
 
 - Output tokens per second on one L4 at concurrency 1, 8 and 32: 17.3, 133.1 and 477.5 with FP16 weights,
   28.1, 215.1 and 786.5 with online FP8. The README has the latency and cost columns.
+- Cold start from scale-to-zero, counted from the node request: 629 s with the FP16 weights copied by an init
+  container onto gp3, 338 to 356 s with the FP8 checkpoint streamed onto the NVMe RAID0, with or without the
+  ECR cache (windows 5 to 7). Waiting for a Spot node added 192 to 204 s before the node request in three of
+  the five runs. The wiki's Cold start page has every phase.
 - One warned Spot interruption on the only GPU node: no replacement within 35 minutes, because the old
   instance's Spot request held the 8 vCPU quota for 17 minutes after it was terminated and then the region
   had no Spot g6 capacity (ADR 0072).
@@ -59,3 +63,5 @@ window at least once.
   read its status with the operator role.
 - The gitleaks pre-commit hook has to be installed by hand once per clone.
 - The unwarned Spot drill was not run.
+- Between windows the bootstrap stack bills about $0.06 a day (S3, Secrets Manager and the cached vLLM image
+  in ECR); `mise run down` does not remove it. The wiki's Running it yourself page has the full teardown.
