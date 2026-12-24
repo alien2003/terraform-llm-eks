@@ -72,6 +72,8 @@ variable "force_destroy_buckets" {
     objects. False everywhere except the final teardown window, where the
     weights bucket holds tens of gigabytes that would otherwise have to be
     emptied by hand first.
+    Takes effect only after an apply writes it to the state: apply with
+    true, then destroy.
   EOT
   type        = bool
   default     = false

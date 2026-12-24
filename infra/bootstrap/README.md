@@ -258,6 +258,13 @@ weights bucket holds real data and emptying it by hand first is a waste of the w
 variable to true only in the final teardown, and only after you are sure the weights are either
 disposable or copied somewhere else.
 
+The flag lives in the state, not in the destroy command. The AWS provider reads `force_destroy` from the
+state when it deletes the bucket, so it has to be applied first: `terraform apply` with the variable set to
+true (two in-place updates, `force_destroy` false to true on both buckets, plus the two bucket policies
+re-read because they reference the buckets), then `terraform destroy` with the same setting. Setting it on
+the destroy alone has no effect. The cached repositories under the cache prefix are not in this state at all
+(ECR creates them on the first pull), so delete them by hand before or after the destroy.
+
 The Secrets Manager secret is created with `recovery_window_in_days = 7` rather than the default 30.
 A deleted secret in its recovery window is still a resource, and a resource that outlives the final
 audit is exactly what `mise run audit` exists to catch.
