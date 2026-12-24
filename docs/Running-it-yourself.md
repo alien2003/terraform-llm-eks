@@ -116,8 +116,11 @@ All in `infra/cluster`, all with defaults that are what I measured last:
 ## Tearing it all down
 
 `mise run down` leaves the guardrails and the bootstrap stack standing: buckets, the cache rules, the secret
-and any cached image. They cost about $0.06 a day between windows. To remove everything, destroy
-`infra/bootstrap` as the operator once the last window is closed and the audit is clean, with
-`force_destroy_buckets` set to true for that one run because the buckets still hold objects, then
+and any cached image. They cost about $0.06 a day between windows. To remove everything, once the last window
+is closed and the audit is clean: delete the cached image's repository under `llm-eks-cache/` by hand,
+because ECR created it and no Terraform state holds it. Then, as the operator in `infra/bootstrap`, run
+`terraform apply` with `force_destroy_buckets` set to true, and only after that `terraform destroy` with the
+same setting. The flag only takes effect once an apply has written it to the state; set on the destroy alone,
+it does nothing and the destroy stops at the first bucket that still holds objects. Then destroy
 `infra/guardrails` with the administrator role, last of all. Comment the admin profile back out afterwards and
 check that `aws sts get-caller-identity --profile llm-eks-admin` fails.
