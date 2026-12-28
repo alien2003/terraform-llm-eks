@@ -43,6 +43,8 @@ window at least once.
   Every action pinned to a commit SHA (ADR 0006).
 - An architecture decision record under `docs/adr/` for every non-obvious choice, including the ones that
   turned out to be wrong.
+- `mise run audit` also fails on any machine image or EBS snapshot the account owns and on any ECR
+  repository outside the cache prefix, tagged or not (ADR 0082).
 
 ### Measured
 
