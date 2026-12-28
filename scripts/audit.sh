@@ -83,6 +83,10 @@ orphan() { # orphan <region> <kind> <identifier> <detail>
 # with nothing billing (ADR 0060). So a tagging hit for an EC2 resource is checked
 # against the service's own describe call before it counts.
 #
+# Window 8 (2026-12-28): the tagging API went on listing a deleted AMI snapshot after
+# `describe-snapshots` answered InvalidSnapshot.NotFound, and with no snapshot row in
+# the table below it held the audit dirty and the timer armed (ADR 0083).
+#
 # An instance is the exception to NotFound. EC2 keeps describing a terminated instance
 # for a while, and later answers a describe by its ID with an empty result rather than
 # an error. So for an instance, the state `terminated` and an empty answer also count
@@ -147,8 +151,22 @@ ec2_resource_gone() {
     [[ "$sstate" =~ \(Invalid[A-Za-z]+\.NotFound\) ]]
     return
   fi
+  # A machine image is the second exception: EC2 answers a describe of a deregistered
+  # image with an empty list, not an error. Empty or `deregistered` counts as gone.
+  # Live images are caught by the ownership sweep (ADR 0082), whatever this returns.
+  if [ "$kind" = image ]; then
+    local istate
+    if istate="$(aws_ro ec2 describe-images --image-ids "$id" --region "$region" \
+         --query 'Images[0].State' --output text 2>&1)"; then
+      [ "$istate" = None ] || [ "$istate" = deregistered ]
+      return
+    fi
+    [[ "$istate" =~ \(InvalidAMIID\.(NotFound|Unavailable)\) ]]
+    return
+  fi
   case "$kind" in
     volume)            op=describe-volumes            flag=--volume-ids ;;
+    snapshot)          op=describe-snapshots          flag=--snapshot-ids ;;
     security-group)    op=describe-security-groups    flag=--group-ids ;;
     network-interface) op=describe-network-interfaces flag=--network-interface-ids ;;
     subnet)            op=describe-subnets            flag=--subnet-ids ;;
