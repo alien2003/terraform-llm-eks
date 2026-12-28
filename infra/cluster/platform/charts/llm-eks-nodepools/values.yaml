@@ -62,6 +62,12 @@ gpu:
   # SOCI parallel pull and unpack through nodeadm's FastImagePull feature gate.
   # Off until a window measures it (ADR 0081).
   fastImagePull: false
+  # A GPU AMI baked with the vLLM image in containerd, and its root snapshot. Both
+  # empty, the default, keep the alias. Set, the class selects the AMI by id and
+  # ignores instanceStorePolicy and fastImagePull (ADR 0084).
+  bakedAmi:
+    id: ""
+    snapshotID: ""
   # WhenEmpty, not WhenEmptyOrUnderutilized. An underutilized GPU node is the
   # normal state between two benchmark runs, and replacing it costs a model load
   # measured in minutes.

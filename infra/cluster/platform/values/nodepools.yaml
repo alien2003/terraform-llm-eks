@@ -21,6 +21,9 @@ gpu:
   volumeSize: "${gpu_volume_size}"
   instanceStorePolicy: "${gpu_instance_store_policy}"
   fastImagePull: ${gpu_fast_image_pull}
+  bakedAmi:
+    id: "${gpu_baked_ami_id}"
+    snapshotID: "${gpu_baked_snapshot_id}"
 
 general:
   instanceTypes: ${general_instance_types_json}

@@ -408,6 +408,40 @@ variable "gpu_fast_image_pull" {
   default     = false
 }
 
+variable "gpu_baked_ami_id" {
+  description = <<-EOT
+    ID of a GPU AMI baked with the vLLM image already in containerd's k8s.io
+    namespace. Empty, the default, keeps the EKS optimized AMI from the alias.
+    Set together with gpu_baked_snapshot_id. With it the GPU class drops RAID0 and
+    FastImagePull, whatever those variables say: setup-local-disks copies
+    /var/lib/containerd onto the array, so the baked image would cost a copy, and
+    the SOCI snapshotter would not see an image unpacked by overlayfs. Window 8
+    measured NodeClaim to Ready at 260 s against 347 s (ADR 0084).
+  EOT
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.gpu_baked_ami_id == "" || can(regex("^ami-[0-9a-f]{8,17}$", var.gpu_baked_ami_id))
+    error_message = "gpu_baked_ami_id must be empty or an AMI ID."
+  }
+}
+
+variable "gpu_baked_snapshot_id" {
+  description = <<-EOT
+    Root snapshot of gpu_baked_ami_id. The GPU root volume is created from it with
+    volumeInitializationRate 300 MiB/s and 500 MiB/s throughput, so the image is
+    read at full speed on first boot instead of lazily from S3 (ADR 0084).
+  EOT
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.gpu_baked_snapshot_id == "" || can(regex("^snap-[0-9a-f]{8,17}$", var.gpu_baked_snapshot_id))
+    error_message = "gpu_baked_snapshot_id must be empty or a snapshot ID."
+  }
+}
+
 variable "vllm_quantization" {
   description = <<-EOT
     Online quantization vLLM applies to the FP16 weights at load, passed as

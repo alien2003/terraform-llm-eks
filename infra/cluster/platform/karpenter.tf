@@ -53,6 +53,8 @@ resource "helm_release" "nodepools" {
       gpu_volume_size             = local.gpu_volume_size
       gpu_instance_store_policy   = var.gpu_instance_store_policy
       gpu_fast_image_pull         = var.gpu_fast_image_pull
+      gpu_baked_ami_id            = var.gpu_baked_ami_id
+      gpu_baked_snapshot_id       = var.gpu_baked_snapshot_id
       general_instance_types_json = jsonencode(var.general_instance_types)
       general_cpu_limit           = var.general_nodepool_cpu_limit
     })
