@@ -14,9 +14,22 @@ metadata:
   name: {{ .Release.Name }}-gpu
   labels:
     {{- include "llm-eks-nodepools.labels" . | nindent 4 }}
+{{- $baked := .Values.gpu.bakedAmi.id }}
+{{- if and $baked (not .Values.gpu.bakedAmi.snapshotID) }}
+{{- fail "gpu.bakedAmi.snapshotID is required with gpu.bakedAmi.id" }}
+{{- end }}
 spec:
+  {{- if $baked }}
+  # A baked AMI (ADR 0084): the vLLM image is already in containerd, so kubelet
+  # reports it present and pulls nothing. amiFamily tells Karpenter how to
+  # bootstrap an AMI it cannot infer from an alias.
+  amiFamily: AL2023
+  amiSelectorTerms:
+    - id: {{ $baked | quote }}
+  {{- else }}
   amiSelectorTerms:
     - alias: {{ .Values.amiAlias | quote }}
+  {{- end }}
   {{ include "llm-eks-nodepools.nodeIdentity" . }}
   subnetSelectorTerms:
     - tags:
@@ -24,9 +37,11 @@ spec:
   securityGroupSelectorTerms:
     - tags:
         {{ .Values.discoveryTagKey }}: {{ .Values.clusterName | quote }}
+  {{- if not $baked }}
   {{- with .Values.gpu.instanceStorePolicy }}
   # https://karpenter.sh/docs/concepts/nodeclasses/ under spec.instanceStorePolicy
   instanceStorePolicy: {{ . }}
+  {{- end }}
   {{- end }}
   blockDeviceMappings:
     - deviceName: /dev/xvda
@@ -36,7 +51,15 @@ spec:
         volumeType: gp3
         encrypted: true
         deleteOnTermination: true
-  {{- if eq (toString .Values.gpu.fastImagePull) "true" }}
+        {{- if $baked }}
+        # The image lives in this snapshot. Without an initialization rate the
+        # blocks arrive from S3 on first read; 300 MiB/s is Karpenter's maximum
+        # and needs snapshotID. 500 MiB/s throughput keeps gp3 from capping it.
+        snapshotID: {{ .Values.gpu.bakedAmi.snapshotID | quote }}
+        volumeInitializationRate: 300
+        throughput: 500
+        {{- end }}
+  {{- if and (not $baked) (eq (toString .Values.gpu.fastImagePull) "true") }}
   # nodeadm's FastImagePull gate: containerd pulls through the SOCI snapshotter
   # in parallel pull and unpack mode, with the settings nodeadm writes itself.
   # Karpenter merges this NodeConfig with its own; featureGates is not a field it

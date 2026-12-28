@@ -45,6 +45,8 @@ window at least once.
   turned out to be wrong.
 - `mise run audit` also fails on any machine image or EBS snapshot the account owns and on any ECR
   repository outside the cache prefix, tagged or not (ADR 0082).
+- Opt-in baked GPU AMI: `gpu_baked_ami_id` and `gpu_baked_snapshot_id` select an AMI by id, drop RAID0 and
+  FastImagePull, and create the root from the snapshot at 300 MiB/s initialization (ADR 0084).
 
 ### Measured
 
@@ -54,6 +56,9 @@ window at least once.
   container onto gp3, 338 to 356 s with the FP8 checkpoint streamed onto the NVMe RAID0, with or without the
   ECR cache (windows 5 to 7). Waiting for a Spot node added 192 to 204 s before the node request in three of
   the five runs. The wiki's Cold start page has every phase.
+- Cold start from a GPU AMI baked with the vLLM image in containerd: 260 s from the node request, the image
+  already present on the node, against 347 s with SOCI in window 7. Splitting the 4.63 GB layer into 8 did not
+  help: 359 s, the NVMe write held at 200 MB/s either way (window 8, ADR 0084).
 - One warned Spot interruption on the only GPU node: no replacement within 35 minutes, because the old
   instance's Spot request held the 8 vCPU quota for 17 minutes after it was terminated and then the region
   had no Spot g6 capacity (ADR 0072).

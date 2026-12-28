@@ -97,8 +97,9 @@ locals {
   }
 
   # GPU root volume (ADR 0079). With RAID0 the root holds the OS and logs only;
-  # without it, the vLLM image and the copy loader's weights as well.
+  # without it, the vLLM image and the copy loader's weights as well. A baked AMI
+  # never runs RAID0 (ADR 0084).
   gpu_volume_size = var.gpu_node_volume_size != "" ? var.gpu_node_volume_size : (
-    var.gpu_instance_store_policy == "RAID0" ? "40Gi" : "120Gi"
+    var.gpu_instance_store_policy == "RAID0" && var.gpu_baked_ami_id == "" ? "40Gi" : "120Gi"
   )
 }
