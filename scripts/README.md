@@ -333,6 +333,12 @@ the priced classes get a second sweep that does not use the tag:
   there is nothing to attribute them by; unattached and unassociated is the discriminator, and it is
   also the state in which they bill for nothing.
 
+Three per-GB-month classes are swept by ownership instead of by tag, because no stack here creates
+any of them and the kill path does not remove them: every machine image and every EBS snapshot
+owned by the account, and every ECR repository outside the `llm-eks-cache/` prefix. Each one is an
+orphan, tagged or not. `CreateImage` tags the image and its snapshot only if the call asks for it,
+so a tag filter would miss exactly the one left behind by hand. ADR 0082.
+
 Attribution by VPC id is what makes the load balancer and NAT gateway sweeps possible: the VPC is
 created by the cluster stack and does carry the tag, so anything inside it is this project's
 whatever its own tags say.

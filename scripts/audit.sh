@@ -40,6 +40,11 @@
 #   which is the state in which they bill for nothing and cannot be attributed to
 #   anything else.
 #
+#   Three per-GB-month classes are swept by ownership rather than by tag, because no
+#   stack creates them and the kill path does not remove them: machine images and EBS
+#   snapshots owned by the account, and ECR repositories outside the cache prefix.
+#   Any one of them is an orphan (ADR 0082).
+#
 #   Two more are per-unit rather than per-hour and are reported as standing costs
 #   rather than as orphans: the ECR cache repositories and the project's CloudWatch
 #   log groups. Both are meant to survive a window, both keep billing after
@@ -516,6 +521,56 @@ for region in $REGIONS; do
     check PASS "window timers" "armed: $armed"
   fi
 
+  # --- Machine images, EBS snapshots and ECR repositories outside the cache.
+  #
+  #     None of the three bills by the hour, so none of them is in the price list at
+  #     the top, and none of them is guaranteed to carry the Project tag: CreateImage
+  #     tags the image and its snapshot only when the call asks for it, and a
+  #     repository created by hand has whatever tags its creator remembered. All three
+  #     bill per GB-month for as long as they exist, and nothing in the kill path
+  #     removes them: the kill Lambda and the sweeper terminate instances and nothing
+  #     else. No stack in this repository creates any of them (the ECR cache
+  #     repositories are created by the pull-through rules, under their own prefix,
+  #     and reported as a standing cost below). So every self-owned image, every
+  #     self-owned snapshot and every repository outside the cache prefix is an
+  #     orphan, tagged or not. ADR 0082.
+  images="$(aws_ro ec2 describe-images --region "$region" --owners self --output json |
+    jq -r '.Images[]? | [.ImageId, (.Name // "-"), .State] | @tsv')"
+  if [ -z "$images" ]; then
+    check PASS "machine images" "none owned by this account"
+  else
+    while IFS=$'\t' read -r id name state; do
+      [ -n "$id" ] || continue
+      check FAIL "machine image" "$id $name $state, owned by this account; its snapshots bill per GB-month until it is deregistered and they are deleted"
+      orphan "$region" machine-image "$id" "$name $state"
+    done <<<"$images"
+  fi
+
+  snapshots="$(aws_ro ec2 describe-snapshots --region "$region" --owner-ids self --output json |
+    jq -r '.Snapshots[]? | [.SnapshotId, ((.VolumeSize // 0)|tostring), .State, ((.Description // "-") | .[0:60])] | @tsv')"
+  if [ -z "$snapshots" ]; then
+    check PASS "EBS snapshots" "none owned by this account"
+  else
+    while IFS=$'\t' read -r id size state desc; do
+      [ -n "$id" ] || continue
+      check FAIL "EBS snapshot" "$id ${size} GiB volume, $state, $desc"
+      orphan "$region" ebs-snapshot "$id" "${size} GiB volume, $state"
+    done <<<"$snapshots"
+  fi
+
+  other_repos="$(aws_ro ecr describe-repositories --region "$region" --output json 2>/dev/null |
+    jq -r --arg pfx "${NAME_PREFIX}-cache/" '.repositories[]?
+      | select(.repositoryName | startswith($pfx) | not) | .repositoryName' || true)"
+  if [ -z "$other_repos" ]; then
+    check PASS "ECR repositories" "none outside ${NAME_PREFIX}-cache/"
+  else
+    while IFS= read -r repo; do
+      [ -n "$repo" ] || continue
+      check FAIL "ECR repository" "$repo is outside ${NAME_PREFIX}-cache/; no stack creates it and its images bill per GB-month"
+      orphan "$region" ecr-repository "$repo" "outside the cache prefix"
+    done <<<"$other_repos"
+  fi
+
   # --- Standing per-unit costs, reported and not counted as orphans.
   #
   #     These bill after `mise run down` and they are supposed to: re-uploading the
@@ -605,7 +660,8 @@ hr
 if [ "$ORPHAN_COUNT" -eq 0 ]; then
   printf '\n%sAUDIT CLEAN. Zero orphans.%s\n' "$C_GREEN" "$C_RESET" >&2
   printf 'Tagged and untagged sweeps both clean: instances, volumes, addresses, NAT\n' >&2
-  printf 'gateways, interface endpoints, load balancers (elbv2 and classic), EKS and\n' >&2
+  printf 'gateways, interface endpoints, load balancers (elbv2 and classic), EKS,\n' >&2
+  printf 'machine images, EBS snapshots, ECR repositories outside the cache and\n' >&2
   printf 'the tagging API. The standing per-unit costs above are expected and are not\n' >&2
   printf 'orphans; copy their figures into the window entry.\n' >&2
   exit 0
