@@ -4,7 +4,8 @@ Date: 2026-12-29
 
 ## Status
 
-Proposed. Window 9 measures it; this record gets the numbers and becomes Accepted or Rejected.
+Accepted, 2026-12-29, after window 9: compile 28.75 s to 1.32 s, engine init 41.07 s to 11.41 s, the seed
+copy 15 s, wake to pod Ready 257 s to 230 s. Numbers and the decision to keep it opt-in: ADR 0086.
 
 ## Context
 
