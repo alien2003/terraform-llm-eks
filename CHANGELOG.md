@@ -61,6 +61,10 @@ window at least once.
 - Cold start from a GPU AMI baked with the vLLM image in containerd: 260 s from the node request, the image
   already present on the node, against 347 s with SOCI in window 7. Splitting the 4.63 GB layer into 8 did not
   help: 359 s, the NVMe write held at 200 MB/s either way (window 8, ADR 0084).
+- The baked AMI again, from the node request: 251 s. Fast Snapshot Restore on the AMI snapshot cut node boot
+  from 85 s to 34 s and the start to 202 s, but costs $547.50 a month per AZ, so it is not used. Reading the
+  hot files ahead at boot: 236 s, not separable from run-to-run spread. A torch.compile cache seeded from the
+  image: compile 28.75 s to 1.32 s, start 221 s (window 9, ADR 0086).
 - One warned Spot interruption on the only GPU node: no replacement within 35 minutes, because the old
   instance's Spot request held the 8 vCPU quota for 17 minutes after it was terminated and then the region
   had no Spot g6 capacity (ADR 0072).
