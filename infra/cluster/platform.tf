@@ -73,6 +73,8 @@ module "platform" {
   vllm_image        = local.vllm_cache_enabled ? local.vllm_cache_image : null
   vllm_image_digest = local.vllm_cache_enabled ? var.vllm_cache_image_digest : null
 
+  vllm_compile_cache_seed_path = var.vllm_compile_cache_seed_path
+
   # The graph would order most of this correctly on its own through the arguments
   # above, but not all of it: the module's IAM roles and Pod Identity associations
   # reference the cluster by name only, and a Pod Identity association against a

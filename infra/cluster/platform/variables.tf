@@ -401,6 +401,24 @@ variable "vllm_image_digest" {
   nullable    = false
 }
 
+variable "vllm_compile_cache_seed_path" {
+  description = <<-EOT
+    Directory inside the vLLM image that holds a torch.compile cache
+    (torch_compile_cache/ as vLLM wrote it). Set, an init container copies it into
+    VLLM_CACHE_ROOT before vLLM starts, so a cold start loads compiled artifacts
+    instead of compiling. Empty, the default, compiles on every cold start. The
+    image must have been built with the cache at that path (ADR 0085).
+  EOT
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = var.vllm_compile_cache_seed_path == "" || can(regex("^/[A-Za-z0-9._/-]+$", var.vllm_compile_cache_seed_path))
+    error_message = "vllm_compile_cache_seed_path must be empty or an absolute path."
+  }
+}
+
 variable "weights_sync_image" {
   description = "Image for the init container that stages model weights out of S3. The AWS CLI image at the version repo/mise.toml pins."
   type        = string
