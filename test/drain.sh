@@ -64,13 +64,23 @@ charts="$("$REPO_ROOT/scripts/charts.sh" list)"
 IFS=$'\t' read -r _ k_repo k_chart k_version <<<"$(awk -F'\t' '$1 == "karpenter"' <<<"$charts")"
 IFS=$'\t' read -r _ e_repo e_chart e_version <<<"$(awk -F'\t' '$1 == "keda"' <<<"$charts")"
 
-{
-  helm show crds "$k_repo/$k_chart" --version "$k_version"
-  echo "---"
-  helm template keda "$e_chart" --repo "$e_repo" --version "$e_version" \
-    --show-only templates/crds/crd-scaledobjects.yaml
-} >"$WORK_DIR/crds.yaml" 2>"$WORK_DIR/crds.err" ||
-  die "could not fetch the CRDs: $(head -c 200 "$WORK_DIR/crds.err" | tr '\n' ' ')"
+# Each fetch is checked on its own and retried. They used to share one { ...; } group
+# whose status was the last command's, so a failed Karpenter fetch (a network blip on
+# the chart registry) went unnoticed and the test died later on "CRD not found".
+fetch() { # fetch OUT CMD...: three attempts, 10 and 20 s apart
+  local out="$1" attempt; shift
+  for attempt in 1 2 3; do
+    "$@" >"$out" 2>>"$WORK_DIR/crds.err" && [ -s "$out" ] && return 0
+    [ "$attempt" -lt 3 ] && sleep $((attempt * 10))
+  done
+  return 1
+}
+fetch "$WORK_DIR/karpenter-crds.yaml" helm show crds "$k_repo/$k_chart" --version "$k_version" ||
+  die "could not fetch the Karpenter CRDs: $(tail -c 200 "$WORK_DIR/crds.err" | tr '\n' ' ')"
+fetch "$WORK_DIR/keda-crds.yaml" helm template keda "$e_chart" --repo "$e_repo" --version "$e_version" \
+  --show-only templates/crds/crd-scaledobjects.yaml ||
+  die "could not fetch the KEDA ScaledObject CRD: $(tail -c 200 "$WORK_DIR/crds.err" | tr '\n' ' ')"
+{ cat "$WORK_DIR/karpenter-crds.yaml"; echo "---"; cat "$WORK_DIR/keda-crds.yaml"; } >"$WORK_DIR/crds.yaml"
 
 INSTALLED_CRDS=1
 kubectl apply --server-side -f "$WORK_DIR/crds.yaml" >/dev/null
