@@ -9,6 +9,9 @@ image:
   tag: "${vllm_image_tag}"
   digest: "${vllm_image_digest}"
 
+compileCache:
+  seedPath: "${compile_cache_seed_path}"
+
 model:
   id: "${model_id}"
   maxLen: ${model_max_len}

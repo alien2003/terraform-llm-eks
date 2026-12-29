@@ -47,6 +47,8 @@ window at least once.
   repository outside the cache prefix, tagged or not (ADR 0082).
 - Opt-in baked GPU AMI: `gpu_baked_ami_id` and `gpu_baked_snapshot_id` select an AMI by id, drop RAID0 and
   FastImagePull, and create the root from the snapshot at 300 MiB/s initialization (ADR 0084).
+- Opt-in torch.compile cache seed: `vllm_compile_cache_seed_path` adds an init container that copies a cache
+  shipped in the vLLM image into `VLLM_CACHE_ROOT` before vLLM starts (ADR 0085).
 
 ### Measured
 
