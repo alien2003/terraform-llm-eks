@@ -263,6 +263,13 @@ spec:
               mountPath: {{ .Values.securityContext.homeDir }}
             - name: tmp
               mountPath: /tmp
+            {{- if eq (toString .Values.modelInfoCache.enabled) "true" }}
+            # Read-only, inside the home volume. vLLM writes here only when the
+            # file is missing or stale, and a failed write is logged, not raised.
+            - name: modelinfos
+              mountPath: {{ printf "%s/.cache/vllm/modelinfos" .Values.securityContext.homeDir | quote }}
+              readOnly: true
+            {{- end }}
       volumes:
         {{- if eq (include "llm-eks-inference.loader" .) "copy" }}
         # The node's root volume, not a PersistentVolumeClaim. The cluster stack
@@ -289,3 +296,8 @@ spec:
         # https://docs.vllm.ai/en/stable/design/debug_vllm_compile
         - name: tmp
           emptyDir: {}
+        {{- if eq (toString .Values.modelInfoCache.enabled) "true" }}
+        - name: modelinfos
+          configMap:
+            name: {{ include "llm-eks-inference.name" . }}-modelinfos
+        {{- end }}
