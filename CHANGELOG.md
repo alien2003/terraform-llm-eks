@@ -51,6 +51,8 @@ window at least once.
   shipped in the vLLM image into `VLLM_CACHE_ROOT` before vLLM starts (ADR 0085).
 - The vLLM startup probe runs every 2 s instead of 10 s, with the same 900 s budget, so the pod turns Ready
   within about a second of the server answering (ADR 0087).
+- Opt-in kubelet status frequency on GPU nodes: `gpu_node_status_update_frequency` (for example `"2s"`)
+  so that `nvidia.com/gpu` reaches the API server sooner after the device plugin registers (ADR 0087).
 
 ### Measured
 

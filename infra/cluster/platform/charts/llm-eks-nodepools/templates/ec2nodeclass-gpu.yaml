@@ -59,18 +59,39 @@ spec:
         volumeInitializationRate: 300
         throughput: 500
         {{- end }}
-  {{- if and (not $baked) (eq (toString .Values.gpu.fastImagePull) "true") }}
-  # nodeadm's FastImagePull gate: containerd pulls through the SOCI snapshotter
-  # in parallel pull and unpack mode, with the settings nodeadm writes itself.
-  # Karpenter merges this NodeConfig with its own; featureGates is not a field it
-  # sets. https://karpenter.sh/docs/concepts/nodeclasses/ under spec.userData,
-  # and ADR 0081.
+  {{- $fastImagePull := and (not $baked) (eq (toString .Values.gpu.fastImagePull) "true") }}
+  {{- $statusEvery := .Values.gpu.nodeStatusUpdateFrequency }}
+  {{- if or $fastImagePull $statusEvery }}
+  # Karpenter merges this NodeConfig with its own; neither featureGates nor the
+  # two kubelet fields are ones it sets. The comments stay out here so that the
+  # stored userData holds only the config.
+  # https://karpenter.sh/docs/concepts/nodeclasses/ under spec.userData
+  #
+  # featureGates.FastImagePull: containerd pulls through the SOCI snapshotter in
+  # parallel pull and unpack mode, with the settings nodeadm writes itself
+  # (ADR 0081).
+  #
+  # kubelet.config: the kubelet computes node status every
+  # nodeStatusUpdateFrequency, 10 s by default, and posts it when it changed.
+  # nvidia.com/gpu reaches the API server, and the pod can be scheduled, only at
+  # the first computation after the device plugin registers. The report frequency
+  # is set too, because once the update frequency is explicit its default follows
+  # it and the kubelet would post an unchanged status that often (ADR 0087).
+  # https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/
   userData: |
     apiVersion: node.eks.aws/v1alpha1
     kind: NodeConfig
     spec:
+      {{- if $fastImagePull }}
       featureGates:
         FastImagePull: true
+      {{- end }}
+      {{- if $statusEvery }}
+      kubelet:
+        config:
+          nodeStatusUpdateFrequency: {{ $statusEvery | quote }}
+          nodeStatusReportFrequency: "5m"
+      {{- end }}
   {{- end }}
   metadataOptions:
     httpEndpoint: enabled

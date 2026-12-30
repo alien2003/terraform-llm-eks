@@ -168,6 +168,22 @@ else
   check FAIL "fast image pull on" "not stored: $(head -c 200 "$WORK_DIR/fip.err" | tr '\n' ' ')"
 fi
 
+# The kubelet status frequency (ADR 0087) is off by default, which the check above
+# already shows: no userData. Set, it must reach the stored class with a baked AMI
+# too, where FastImagePull is dropped, and carry the report frequency with it.
+nsuf_user_data="$(helm template t "$CHART_DIR/llm-eks-nodepools" --namespace "$NS" \
+  --set gpu.nodeStatusUpdateFrequency=2s --set gpu.fastImagePull=true \
+  --set gpu.bakedAmi.id=ami-0123456789abcdef0 --set gpu.bakedAmi.snapshotID=snap-0123456789abcdef0 \
+  --show-only templates/ec2nodeclass-gpu.yaml |
+  kubectl apply --dry-run=server -o jsonpath='{.spec.userData}' -f - 2>"$WORK_DIR/nsuf.err" || true)"
+if grep -q 'nodeStatusUpdateFrequency: "2s"' <<<"$nsuf_user_data" &&
+   grep -q 'nodeStatusReportFrequency: "5m"' <<<"$nsuf_user_data" &&
+   ! grep -q 'FastImagePull' <<<"$nsuf_user_data"; then
+  check PASS "kubelet status frequency" "baked class stored with 2s and 5m, and without FastImagePull"
+else
+  check FAIL "kubelet status frequency" "not stored: $(head -c 200 "$WORK_DIR/nsuf.err" | tr '\n' ' ')"
+fi
+
 # ------------------------------------------------------------------ the drain
 # shellcheck source=scripts/lib/drain.sh
 . "$REPO_ROOT/scripts/lib/drain.sh"
