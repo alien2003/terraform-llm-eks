@@ -170,6 +170,22 @@ loader_check copy '([$p.initContainers[].name] | index("stage-weights") != null)
   and ($p.containers[0].args[($p.containers[0].args | index("--model")) + 1] | startswith("/models/"))' \
   "Deployment accepted; stage-weights init container, models volume, --model on disk"
 
+# ------------------------------------------------------------------ startup probe
+#
+# The startup probe checks every 2 s and still allows a 900 s start (ADR 0087). The
+# Deployment the API server accepted in the stream loader case above is the default.
+
+# shellcheck disable=SC2016 # $c is a jq variable, not a shell one.
+if jq -e '.spec.template.spec.containers[0] as $c
+     | $c.startupProbe.periodSeconds <= 2
+     and ($c.startupProbe.periodSeconds * $c.startupProbe.failureThreshold) >= 900
+     and $c.readinessProbe.httpGet.path == $c.startupProbe.httpGet.path' \
+     "$WORK_DIR/stream.json" >/dev/null 2>&1; then
+  check PASS "startup probe" "every 2 s or less, budget 900 s or more, same path as readiness"
+else
+  check FAIL "startup probe" "$(jq -c '.spec.template.spec.containers[0].startupProbe' "$WORK_DIR/stream.json" 2>&1 | head -c 200)"
+fi
+
 # ------------------------------------------------------------------ compile cache seed
 #
 # compileCache.seedPath adds one init container that copies a torch.compile cache

@@ -144,9 +144,16 @@ sharedMemorySize: 2Gi
 # Loading a multi-gigabyte model onto an accelerator takes minutes, and a liveness
 # probe that fires during it restarts the pod forever. The startup probe is what
 # holds the other two off until the server answers.
+#
+# 2 s apart, 450 times: the same 900 s budget as 10 s and 90. The server starts
+# answering at an arbitrary moment, and with 10 s the pod turned Ready 2 to 11 s
+# after vLLM logged `Application startup complete` (windows 8 and 9). The readiness
+# probe needs no change: while a container is not Ready the kubelet may run it
+# outside its period, to make the pod Ready sooner (ADR 0087).
+# https://kubernetes.io/docs/concepts/workloads/pods/probes/
 startupProbe:
-  periodSeconds: 10
-  failureThreshold: 90
+  periodSeconds: 2
+  failureThreshold: 450
 readinessProbe:
   periodSeconds: 10
   failureThreshold: 3
