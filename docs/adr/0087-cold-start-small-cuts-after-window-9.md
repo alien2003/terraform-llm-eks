@@ -4,7 +4,9 @@ Date: 2026-12-30
 
 ## Status
 
-Proposed. Each cut is measured in the next window before this record is accepted.
+Accepted in part after window 10. Kept: the 2 s startup probe (default), the linked compile cache, the kubelet
+status frequency (opt-in). Fixed and not yet measured on a GPU: the registry cache (opt-in). Removed: the engine
+start method, which does nothing on a GPU.
 
 ## Context
 
@@ -146,14 +148,61 @@ writing through it, inside a `try` that only logs a failure. New cache entries g
 which are real. The script was run in the image's own root filesystem, `dash` and GNU coreutils 9.4: one
 file linked, the arguments reached `vllm serve`, and a second run linked nothing.
 
+## What window 10 measured
+
+Window 10, 2026-12-30, ran three wakes. Wake 0 ran on the default path (alias AMI, image pulled through the
+ECR cache), with vLLM logging at DEBUG with millisecond timestamps. Wake A ran on the baked AMI with the linked
+compile cache, the device plugin image in the AMI, the 2 s probe and the 2 s kubelet status. Wake B was wake A
+plus fork. The registry cache was on for the first try of wake 0, crashed it (see above), and was off for the
+rest.
+
+| Phase (s) | w9 wake 4 | w10 wake 0 | w10 wake A | w10 wake B |
+| --- | --- | --- | --- | --- |
+| Instance type | g6.2xlarge | g6.2xlarge | g6.xlarge | g6.xlarge |
+| NodeClaim to node Ready | 75 | 66 | 87 | 80 |
+| Node Ready to pod scheduled | 6 | 28 | 5 | 3 |
+| Seed init container | 15 | none | none (links) | none (links) |
+| Image pull and start | 2 | 140 | 12 | 13 |
+| Container start to weight load | 93 | 66 | 92 | 96 |
+| Weight load | 14 | 14 | 21 | 17 |
+| torch.compile | 1.3 | 28.3 | 1.5 | 1.5 |
+| Server up to pod Ready | 4 | 0.8 | 2.3 | 2.1 |
+| NodeClaim to pod Ready | 221 | 353 | 231 | 224 |
+
+What holds:
+
+- The kubelet NodeConfig reached the node: `configz` showed `nodeStatusUpdateFrequency: 2s`,
+  `nodeStatusReportFrequency: 5m0s`.
+- With the device plugin image already in containerd ("already present on machine"), Node Ready to scheduled
+  took 5 and 3 s; in wake 0 it took 28 s. The pull from nvcr.io is only 2.7 s of that. Most of the gap is the
+  DaemonSet pod starting 18 s after the node turned Ready.
+- The linked seed removed the init container: compile 1.5 s, and the container started 12 to 13 s after
+  scheduling, the shell included, against 15 + 2 s in window 9.
+- With the probe every 2 s, the pod turned Ready 0.8 to 2.3 s after `Starting vLLM server`.
+- Fork: no effect, removed (section above).
+- The registry cache: not measured on a GPU. Fixed after the window.
+
+What does not hold: wakes A and B against window 9. Karpenter took g6.xlarge for both, the cheaper Spot pool
+that hour. On its 4 vCPU the imports took 36.8 and 41.8 s, against 30 to 39 s on g6.2xlarge, and the weight
+load took 17 to 21 s against 13 to 14 s. That eats the 10 to 15 s the cuts saved. The DEBUG profile of wake 0
+splits the 66 s before the weight load into:
+
+- 2.9 s to the first log line;
+- 32.8 s to `Resolved architecture`: imports, then the registry subprocess, 17.0 s;
+- 5.4 s of the rest of the config;
+- 0.5 s for the tokenizer;
+- 21.9 s until EngineCore's first line: the spawn and its second import;
+- 2.5 s of worker start.
+
 ## Consequences
 
 - Fork does not apply on a GPU: vLLM forces spawn once CUDA is initialized (window 10, wake B). The option
   was removed; the fourth segment, about 22 s, stays.
-- The registry cache should take most of the second segment, about 20 s on the node.
-- Linking the compile cache removes the second container and the copy; window 9 puts that at the init
-  container's 4 s plus the 2 s to the next container start.
-- The expected gain is the mean of the waits above minus about 1 s, so about 5 s, inside the noise of one
-  run. The next window measures it together with the other cuts.
-- The kubelet frequency at 2 s should take the status wait from 0 to 10 s down to 0 to 2 s, about 4 s on
-  average; the image pull and the plugin's own start stay.
+- The registry cache is still expected to take about 17 s on a g6.2xlarge, the subprocess wake 0 logged. It
+  needs one wake to confirm, now that it starts.
+- The linked compile cache and the device plugin image in the AMI hold; together with the probe they took
+  about 20 s out of the steps around vLLM in wakes A and B.
+- Comparisons across windows have to pin the instance type. Both whitelisted types share the pool;
+  `gpu_instance_types` narrowed to one type does it without a code change.
+- What is left before the weight load on a g6.2xlarge: about 30 s of imports, 22 s of spawn and second import,
+  and 5 to 9 s of config. Only the imports respond to faster storage; the spawn needs a change in vLLM.
