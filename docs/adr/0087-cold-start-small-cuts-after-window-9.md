@@ -13,6 +13,46 @@ the image is on the disk, the weights stream from S3, the compile cache can be s
 several gaps of a few seconds each that the logs of windows 8 and 9 show, and no single one of them is
 worth a window. This record collects them, one section per cut, each shipped as its own change.
 
+## Where the 84 s before the weight load go
+
+From container start to the first weight read the six runs of windows 8 and 9 took 68 to 93 s. Split at the
+lines vLLM logs (1 s resolution, pod and log captures of each run):
+
+| Segment | w8 A | w8 split (NVMe) | w9 wakes 1 to 4 |
+| --- | --- | --- | --- |
+| Start to first log line | 29 | 19 | 30 to 39 |
+| To `Resolved architecture` | 21 | 18 | 20 to 21 |
+| To the platform's IR op line | 9 | 6 | 7 to 9 |
+| To EngineCore's first line | 23 | 23 | 22 to 23 |
+| To the first weight read | 2 | 2 | 2 to 3 |
+
+To see inside the segments without a GPU, I unpacked the same image digest locally and ran it with NVML
+faked as one L4 and vLLM's log at DEBUG with millisecond timestamps, until the worker asked for a device:
+
+- The first segment is imports. Warm, they took 22.4 s on four local vCPU; by own time torch 8.6 s,
+  transformers 4.1 s, vLLM 3.7 s, the OpenAI SDK 2.8 s. It is the only segment the disk moves (19 s on NVMe).
+- The second is almost all one step. With an empty `$VLLM_CACHE_ROOT/modelinfos`, vLLM inspects the model
+  class in a new Python process, which imports vLLM and the model's module again: 26.3 s locally, against
+  0.002 s when the cache file is there. The segment does not move with the disk because the files are already
+  in the page cache; it is CPU.
+- The fourth includes the tokenizer and the renderer, 2.2 s, and then the engine process. `vllm serve` sets
+  `VLLM_WORKER_MULTIPROC_METHOD=spawn` when the variable is unset, so the EngineCore process starts a fresh
+  interpreter and imports everything a third time before its first line. The line that says so is DEBUG.
+- With the model on a local path, loading the config, the generation config and the tokenizer made no DNS
+  lookup and no connection. `HF_HUB_OFFLINE` would change nothing here, so it is not set.
+
+## The model registry cache
+
+vLLM keeps the inspection result in `$VLLM_CACHE_ROOT/modelinfos/<module>-<class>.json`, keyed by a hash of
+the model's source file, and reads it instead of spawning when the hash matches. The home volume is an empty
+emptyDir on every cold start, so the file never survived.
+
+`vllm_model_info_cache`, false by default, ships the file for `Qwen2ForCausalLM` in the chart, as vLLM
+wrote it in the image itself, in a ConfigMap mounted read-only at that path. Locally: 0.0017 s from the
+read-only mount; with a wrong hash vLLM logged `Error saving model info cache`, ran the subprocess (29.2 s)
+and went on, which
+is today's behaviour. A new image needs a new file; the old one would be ignored, not trusted.
+
 ## The startup probe
 
 The startup probe ran every 10 s with 90 failures allowed, a 900 s budget. vLLM starts answering
@@ -72,6 +112,7 @@ file linked, the arguments reached `vllm serve`, and a second run linked nothing
 
 ## Consequences
 
+- The registry cache should take most of the second segment, about 20 s on the node.
 - Linking the compile cache removes the second container and the copy; window 9 puts that at the init
   container's 4 s plus the 2 s to the next container start.
 - The expected gain is the mean of the waits above minus about 1 s, so about 5 s, inside the noise of one

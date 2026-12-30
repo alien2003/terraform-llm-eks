@@ -239,6 +239,43 @@ else
   check FAIL "compile cache seed script" "$(head -c 200 "$WORK_DIR/seed-run.out" | tr '\n' ' ')"
 fi
 
+# ------------------------------------------------------------------ model info cache
+#
+# modelInfoCache.enabled ships vLLM's registry cache as a ConfigMap mounted read-only
+# at $VLLM_CACHE_ROOT/modelinfos (ADR 0087). The API server checks both objects; jq
+# checks that every file is the JSON vLLM writes (a 32-hex hash and a modelinfo with
+# its architecture), that the mount sits exactly under VLLM_CACHE_ROOT and that the
+# volume names the ConfigMap the chart rendered.
+
+mi_doc="$WORK_DIR/inference-modelinfos.yaml"
+# shellcheck disable=SC2016 # $c, $d and $m are jq variables, not shell ones.
+if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
+     --set modelInfoCache.enabled=true \
+     --show-only templates/configmap-modelinfos.yaml --show-only templates/deployment.yaml >"$mi_doc" 2>"$WORK_DIR/mi.err" &&
+   kubectl apply --dry-run=server --namespace "$NAMESPACE" -f "$mi_doc" -o json >"$WORK_DIR/mi.json" 2>>"$WORK_DIR/mi.err" &&
+   jq -e '[.items[] | select(.kind == "ConfigMap")][0] as $m
+     | [.items[] | select(.kind == "Deployment")][0].spec.template.spec as $d
+     | $d.containers[0] as $c
+     | ($m.data | length) >= 1
+     and ([$m.data | to_entries[] | .value | fromjson
+           | (.hash | test("^[0-9a-f]{32}$")) and (.modelinfo.architecture | length > 0)] | all)
+     and ($m.data | has("vllm-model_executor-models-qwen2-Qwen2ForCausalLM.json"))
+     and ([$c.volumeMounts[] | select(.name == "modelinfos")][0] as $vm
+          | $vm.readOnly == true
+          and $vm.mountPath == ([$c.env[] | select(.name == "VLLM_CACHE_ROOT") | .value][0] + "/modelinfos"))
+     and ([$d.volumes[] | select(.name == "modelinfos")][0].configMap.name == $m.metadata.name)' \
+     "$WORK_DIR/mi.json" >/dev/null; then
+  check PASS "model info cache" "ConfigMap and Deployment accepted; vLLM-shaped JSON, read-only under VLLM_CACHE_ROOT/modelinfos"
+else
+  check FAIL "model info cache" "$(head -c 200 "$WORK_DIR/mi.err" | tr '\n' ' ')"
+fi
+
+if jq -e '[.spec.template.spec.volumes[].name] | index("modelinfos") == null' "$WORK_DIR/stream.json" >/dev/null 2>&1; then
+  check PASS "model info cache off" "no modelinfos volume by default"
+else
+  check FAIL "model info cache off" "the default Deployment mounts modelinfos"
+fi
+
 # ------------------------------------------------------------------ grafana
 #
 # A real Grafana from the pinned kube-prometheus-stack, with the project's own values

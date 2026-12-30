@@ -75,6 +75,7 @@ module "platform" {
   vllm_image_digest = local.vllm_cache_enabled ? var.vllm_cache_image_digest : null
 
   vllm_compile_cache_seed_path = var.vllm_compile_cache_seed_path
+  vllm_model_info_cache        = var.vllm_model_info_cache
 
   # The graph would order most of this correctly on its own through the arguments
   # above, but not all of it: the module's IAM roles and Pod Identity associations

@@ -16,6 +16,7 @@ resource "helm_release" "inference" {
       vllm_image_tag             = var.vllm_image_tag
       vllm_image_digest          = var.vllm_image_digest
       compile_cache_seed_path    = var.vllm_compile_cache_seed_path
+      model_info_cache           = var.vllm_model_info_cache
       model_id                   = var.model_id
       model_max_len              = var.model_max_len
       gpu_memory_utilization     = var.gpu_memory_utilization

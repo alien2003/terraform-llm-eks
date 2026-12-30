@@ -1,0 +1,19 @@
+{{- if eq (toString .Values.modelInfoCache.enabled) "true" }}
+# vLLM's model registry cache, one JSON file per model class (ADR 0087). On a cold
+# start with an empty VLLM_CACHE_ROOT, vLLM inspects the model class in a fresh
+# Python process that imports vLLM and the model's module all over again; with the
+# file present and its hash matching the module in the image, it reads the file
+# instead. A file that does not match is ignored and the subprocess runs as before.
+# The files belong to the image in values.yaml: regenerate them when it changes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "llm-eks-inference.name" . }}-modelinfos
+  labels:
+    {{- include "llm-eks-inference.labels" . | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "files/modelinfos/*.json" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | trim | nindent 4 }}
+  {{- end }}
+{{- end }}

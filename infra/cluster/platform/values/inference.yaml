@@ -12,6 +12,9 @@ image:
 compileCache:
   seedPath: "${compile_cache_seed_path}"
 
+modelInfoCache:
+  enabled: ${model_info_cache}
+
 model:
   id: "${model_id}"
   maxLen: ${model_max_len}
