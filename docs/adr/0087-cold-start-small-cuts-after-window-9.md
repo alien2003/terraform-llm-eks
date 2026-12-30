@@ -53,6 +53,19 @@ read-only mount; with a wrong hash vLLM logged `Error saving model info cache`, 
 and went on, which
 is today's behaviour. A new image needs a new file; the old one would be ignored, not trusted.
 
+## The engine process started with fork
+
+`vllm serve` sets `VLLM_WORKER_MULTIPROC_METHOD=spawn` when it is unset, and vLLM's design notes say why:
+spawn is the most compatible, fork is the fastest but breaks with dependencies that use threads, and vLLM
+itself forces spawn, with a warning, if CUDA was initialized before the engine starts. The API server does not
+initialize CUDA.
+<https://docs.vllm.ai/en/stable/design/multiprocessing/>
+
+`vllm_engine_start_method`, empty by default, sets the variable. Locally, with fork and the registry cache,
+the time from the renderer's line to EngineCore's first line went from 14.4 s to 8.7 s, and the handshake
+that spawn reached 64 s after the renderer came within the same 8.7 s. This is the riskiest of the cuts, so
+the next window measures it in a wake of its own.
+
 ## The startup probe
 
 The startup probe ran every 10 s with 90 failures allowed, a 900 s budget. vLLM starts answering
@@ -112,6 +125,8 @@ file linked, the arguments reached `vllm serve`, and a second run linked nothing
 
 ## Consequences
 
+- Fork should take most of the fourth segment, the second import of vLLM and torch, about 15 s on the node,
+  if it starts the engine cleanly.
 - The registry cache should take most of the second segment, about 20 s on the node.
 - Linking the compile cache removes the second container and the copy; window 9 puts that at the init
   container's 4 s plus the 2 s to the next container start.

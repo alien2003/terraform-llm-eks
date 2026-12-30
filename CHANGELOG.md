@@ -51,6 +51,8 @@ window at least once.
   into `VLLM_CACHE_ROOT` before vLLM starts, copying nothing (ADR 0085, 0087).
 - Opt-in model registry cache: `vllm_model_info_cache` mounts vLLM's `modelinfos` file for the default image
   and model, so the cold start skips a Python subprocess that only inspects the model class (ADR 0087).
+- Opt-in engine start method: `vllm_engine_start_method = "fork"` starts vLLM's EngineCore process without a
+  second import of vLLM and torch; `vllm serve` uses spawn otherwise (ADR 0087).
 - The vLLM startup probe runs every 2 s instead of 10 s, with the same 900 s budget, so the pod turns Ready
   within about a second of the server answering (ADR 0087).
 - Opt-in kubelet status frequency on GPU nodes: `gpu_node_status_update_frequency` (for example `"2s"`)

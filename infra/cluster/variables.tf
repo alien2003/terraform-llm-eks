@@ -459,6 +459,23 @@ variable "gpu_baked_snapshot_id" {
   }
 }
 
+variable "vllm_engine_start_method" {
+  description = <<-EOT
+    How vLLM's API server starts the EngineCore process, as
+    VLLM_WORKER_MULTIPROC_METHOD: "fork" or "spawn". Empty, the default, sets
+    nothing and `vllm serve` uses spawn, which imports vLLM and torch a second time
+    in the new process before the engine starts. ADR 0087.
+  EOT
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = contains(["", "fork", "spawn"], var.vllm_engine_start_method)
+    error_message = "vllm_engine_start_method must be \"\", \"fork\" or \"spawn\"."
+  }
+}
+
 variable "vllm_model_info_cache" {
   description = <<-EOT
     Mounts vLLM's model registry cache, a JSON file per model class shipped in the
