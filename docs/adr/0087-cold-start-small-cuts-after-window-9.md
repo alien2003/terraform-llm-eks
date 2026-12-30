@@ -57,14 +57,25 @@ is today's behaviour. A new image needs a new file; the old one would be ignored
 
 `vllm serve` sets `VLLM_WORKER_MULTIPROC_METHOD=spawn` when it is unset, and vLLM's design notes say why:
 spawn is the most compatible, fork is the fastest but breaks with dependencies that use threads, and vLLM
-itself forces spawn, with a warning, if CUDA was initialized before the engine starts. The API server does not
-initialize CUDA.
+itself forces spawn, with a warning, if CUDA was initialized before the engine starts.
 <https://docs.vllm.ai/en/stable/design/multiprocessing/>
 
 `vllm_engine_start_method`, empty by default, sets the variable. Locally, with fork and the registry cache,
 the time from the renderer's line to EngineCore's first line went from 14.4 s to 8.7 s, and the handshake
-that spawn reached 64 s after the renderer came within the same 8.7 s. This is the riskiest of the cuts, so
-the next window measures it in a wake of its own.
+that spawn reached 64 s after the renderer came within the same 8.7 s. That run had no GPU: NVML was a stand-in
+that answered as an L4, and CUDA itself never initialized.
+
+Window 10 measured it on a g6.xlarge (wake B). vLLM overrode the variable before the engine started:
+
+```text
+WARNING [system_utils.py:157] We must use the `spawn` multiprocessing start method. Overriding
+VLLM_WORKER_MULTIPROC_METHOD to 'spawn'. [...] Reasons: CUDA is initialized
+```
+
+On a real GPU the API server process has initialized CUDA by then, so fork is never used and the segment
+stayed at 22.7 s (22.0 to 23.4 s in the other wakes of windows 8 to 10). The option changed nothing on the
+only hardware this project runs on, so it was removed again. The second import stays until vLLM starts the
+engine before it touches CUDA, which is not a setting.
 
 ## The startup probe
 
@@ -125,8 +136,8 @@ file linked, the arguments reached `vllm serve`, and a second run linked nothing
 
 ## Consequences
 
-- Fork should take most of the fourth segment, the second import of vLLM and torch, about 15 s on the node,
-  if it starts the engine cleanly.
+- Fork does not apply on a GPU: vLLM forces spawn once CUDA is initialized (window 10, wake B). The option
+  was removed; the fourth segment, about 22 s, stays.
 - The registry cache should take most of the second segment, about 20 s on the node.
 - Linking the compile cache removes the second container and the copy; window 9 puts that at the init
   container's 4 s plus the 2 s to the next container start.

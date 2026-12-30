@@ -148,19 +148,6 @@ spec:
               value: {{ printf "%s/.config" .Values.securityContext.homeDir | quote }}
             - name: VLLM_CACHE_ROOT
               value: {{ printf "%s/.cache/vllm" .Values.securityContext.homeDir | quote }}
-            {{- with .Values.engineStartMethod }}
-            {{- if not (has . (list "fork" "spawn")) }}
-            {{- fail "engineStartMethod must be empty, fork or spawn" }}
-            {{- end }}
-            # How the API server starts the EngineCore process. `vllm serve` sets
-            # spawn when this is unset, and a spawned process imports vLLM and
-            # torch again before it does anything; fork starts it from the API
-            # server's own memory. vLLM falls back to spawn by itself if CUDA was
-            # initialized first (ADR 0087).
-            # https://docs.vllm.ai/en/stable/design/multiprocessing/
-            - name: VLLM_WORKER_MULTIPROC_METHOD
-              value: {{ . | quote }}
-            {{- end }}
             {{- if $seed }}
             - name: SEED
               value: {{ $seed | quote }}
