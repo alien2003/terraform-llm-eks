@@ -122,6 +122,10 @@ compileCache:
 modelInfoCache:
   enabled: false
 
+# VLLM_WORKER_MULTIPROC_METHOD for the vLLM container: "fork" or "spawn". Empty,
+# the default, sets nothing, and `vllm serve` then picks spawn (ADR 0087).
+engineStartMethod: ""
+
 securityContext:
   runAsUser: 65532
   runAsGroup: 65532
