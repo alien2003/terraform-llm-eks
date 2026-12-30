@@ -42,12 +42,13 @@ module "platform" {
   karpenter_queue_name                 = module.karpenter.queue_name
   karpenter_node_instance_profile_name = module.karpenter.instance_profile_name
 
-  gpu_instance_types        = var.gpu_instance_types
-  gpu_instance_store_policy = var.gpu_instance_store_policy
-  gpu_fast_image_pull       = var.gpu_fast_image_pull
-  gpu_baked_ami_id          = var.gpu_baked_ami_id
-  gpu_baked_snapshot_id     = var.gpu_baked_snapshot_id
-  general_instance_types    = var.system_instance_types
+  gpu_instance_types               = var.gpu_instance_types
+  gpu_instance_store_policy        = var.gpu_instance_store_policy
+  gpu_fast_image_pull              = var.gpu_fast_image_pull
+  gpu_baked_ami_id                 = var.gpu_baked_ami_id
+  gpu_baked_snapshot_id            = var.gpu_baked_snapshot_id
+  gpu_node_status_update_frequency = var.gpu_node_status_update_frequency
+  general_instance_types           = var.system_instance_types
 
   system_node_label_key   = var.system_node_label_key
   system_node_label_value = var.system_node_label_value

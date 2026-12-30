@@ -40,23 +40,24 @@ resource "helm_release" "nodepools" {
 
   values = [
     templatefile("${path.module}/values/nodepools.yaml", {
-      cluster_name                = var.cluster_name
-      discovery_tag_key           = var.karpenter_discovery_tag_key
-      ami_alias                   = var.ami_alias
-      node_instance_profile       = local.node_instance_profile
-      node_iam_role               = local.node_iam_role
-      tags_json                   = jsonencode(local.tags)
-      role_label_key              = var.system_node_label_key
-      gpu_instance_types_json     = jsonencode(var.gpu_instance_types)
-      gpu_taint_key               = var.gpu_node_taint_key
-      gpu_cpu_limit               = var.gpu_nodepool_cpu_limit
-      gpu_volume_size             = local.gpu_volume_size
-      gpu_instance_store_policy   = var.gpu_instance_store_policy
-      gpu_fast_image_pull         = var.gpu_fast_image_pull
-      gpu_baked_ami_id            = var.gpu_baked_ami_id
-      gpu_baked_snapshot_id       = var.gpu_baked_snapshot_id
-      general_instance_types_json = jsonencode(var.general_instance_types)
-      general_cpu_limit           = var.general_nodepool_cpu_limit
+      cluster_name                     = var.cluster_name
+      discovery_tag_key                = var.karpenter_discovery_tag_key
+      ami_alias                        = var.ami_alias
+      node_instance_profile            = local.node_instance_profile
+      node_iam_role                    = local.node_iam_role
+      tags_json                        = jsonencode(local.tags)
+      role_label_key                   = var.system_node_label_key
+      gpu_instance_types_json          = jsonencode(var.gpu_instance_types)
+      gpu_taint_key                    = var.gpu_node_taint_key
+      gpu_cpu_limit                    = var.gpu_nodepool_cpu_limit
+      gpu_volume_size                  = local.gpu_volume_size
+      gpu_instance_store_policy        = var.gpu_instance_store_policy
+      gpu_fast_image_pull              = var.gpu_fast_image_pull
+      gpu_baked_ami_id                 = var.gpu_baked_ami_id
+      gpu_baked_snapshot_id            = var.gpu_baked_snapshot_id
+      gpu_node_status_update_frequency = var.gpu_node_status_update_frequency
+      general_instance_types_json      = jsonencode(var.general_instance_types)
+      general_cpu_limit                = var.general_nodepool_cpu_limit
     })
   ]
 

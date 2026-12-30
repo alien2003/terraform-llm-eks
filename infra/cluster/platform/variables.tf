@@ -197,6 +197,23 @@ variable "gpu_fast_image_pull" {
   default     = false
 }
 
+variable "gpu_node_status_update_frequency" {
+  description = <<-EOT
+    How often the kubelet on a GPU node computes its node status, as a duration
+    in seconds such as "2s". The pod waits for nvidia.com/gpu, which reaches the
+    API server only at the first computation after the device plugin registers.
+    Empty, the default, keeps the kubelet's 10 s. The report frequency is pinned
+    at 5m alongside it, so an unchanged status is not posted more often. ADR 0087.
+  EOT
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([1-9][0-9]?s)?$", var.gpu_node_status_update_frequency))
+    error_message = "gpu_node_status_update_frequency must be empty or whole seconds from 1s to 99s, such as \"2s\"."
+  }
+}
+
 variable "gpu_baked_ami_id" {
   description = <<-EOT
     ID of a GPU AMI baked with the vLLM image already in containerd's k8s.io

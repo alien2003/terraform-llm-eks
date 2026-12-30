@@ -24,6 +24,7 @@ gpu:
   bakedAmi:
     id: "${gpu_baked_ami_id}"
     snapshotID: "${gpu_baked_snapshot_id}"
+  nodeStatusUpdateFrequency: "${gpu_node_status_update_frequency}"
 
 general:
   instanceTypes: ${general_instance_types_json}
