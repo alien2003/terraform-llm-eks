@@ -49,8 +49,31 @@ The device plugin's image is not mirrored anywhere this stack can cache it: it i
 only, which the ECR pull-through cache does not support. Pre-pulling it into the baked AMI is the other
 half of this gap and is left to the bake.
 
+## The compile cache, linked instead of copied
+
+ADR 0085 seeded the compile cache with an init container that copied it into `VLLM_CACHE_ROOT`. In
+window 9's wake 4 the init container ran from 13:37:40 to 13:37:44 and the vLLM container started two
+seconds later; it copied 42,196 KiB, of which vLLM then read one AOT artifact. Each start paid for a second
+container and for reading every file of the seed from a lazily restored disk. ADR 0086's 15 s for the
+seed runs from pod scheduled to the init container's end and so includes the first container start from the
+image, which the vLLM container paid without a seed too: 12 s in wake 1.
+
+The init container is gone. With `compileCache.seedPath` set, the vLLM container runs a short POSIX shell
+in place of the image's entrypoint: it links every file of the seed into `VLLM_CACHE_ROOT` with `cp -R -s`,
+writes a marker so that a restart in the same pod does nothing, and `exec`s `vllm serve` with the chart's
+arguments unchanged. Nothing is copied; vLLM reads the artifact it needs through the link.
+
+Links into a read-only image are safe because of how vLLM 0.28.0 writes, read in
+`vllm/compilation/decorators.py` of the image: a loaded AOT artifact is not saved again, and a new one is
+written to a temporary file and moved over the old path with `os.replace`, which replaces a link instead of
+writing through it, inside a `try` that only logs a failure. New cache entries go into the directories,
+which are real. The script was run in the image's own root filesystem, `dash` and GNU coreutils 9.4: one
+file linked, the arguments reached `vllm serve`, and a second run linked nothing.
+
 ## Consequences
 
+- Linking the compile cache removes the second container and the copy; window 9 puts that at the init
+  container's 4 s plus the 2 s to the next container start.
 - The expected gain is the mean of the waits above minus about 1 s, so about 5 s, inside the noise of one
   run. The next window measures it together with the other cuts.
 - The kubelet frequency at 2 s should take the status wait from 0 to 10 s down to 0 to 2 s, about 4 s on

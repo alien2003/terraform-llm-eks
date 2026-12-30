@@ -188,28 +188,28 @@ fi
 
 # ------------------------------------------------------------------ compile cache seed
 #
-# compileCache.seedPath adds one init container that copies a torch.compile cache
-# shipped in the vLLM image into VLLM_CACHE_ROOT (ADR 0085). The API server checks the
-# Deployment; jq checks that the seed runs from the vLLM image itself, writes only
-# into the home volume, and that the main container is untouched. Then the script the
-# init container runs is taken out of the rendered Deployment and run with sh against
-# a temporary tree: a seed present is copied, a seed missing is not an error.
+# compileCache.seedPath starts the vLLM container through a shell that links a
+# torch.compile cache shipped in the image into VLLM_CACHE_ROOT and then execs
+# `vllm serve` (ADR 0085, 0087). The API server checks the Deployment; jq checks that
+# there is no init container, that the shell gets the chart's arguments unchanged and
+# that SEED is set. Then the script is taken out of the rendered Deployment and run
+# with sh against a temporary tree, with a stand-in `vllm` first on PATH: a seed
+# present is linked, not copied, and vLLM gets the arguments; a second start in the
+# same pod links nothing again; a seed missing is not an error and vLLM still starts.
 
 seed_doc="$WORK_DIR/inference-seed.yaml"
-# shellcheck disable=SC2016 # $p is a jq variable, not a shell one.
+# shellcheck disable=SC2016 # $p and $c are jq variables, not shell ones.
 if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
      --set compileCache.seedPath=/opt/vllm-cache-seed --show-only templates/deployment.yaml >"$seed_doc" 2>"$WORK_DIR/seed.err" &&
    kubectl apply --dry-run=server --namespace "$NAMESPACE" -f "$seed_doc" -o json >"$WORK_DIR/seed.json" 2>>"$WORK_DIR/seed.err" &&
-   jq -e '.spec.template.spec as $p
-     | ($p.initContainers | length) == 1
-     and $p.initContainers[0].name == "seed-compile-cache"
-     and $p.initContainers[0].image == $p.containers[0].image
-     and ([$p.initContainers[0].volumeMounts[].name] == ["home"])
-     and $p.initContainers[0].securityContext.readOnlyRootFilesystem == true
-     and ([$p.initContainers[0].env[] | select(.name == "VLLM_CACHE_ROOT") | .value][0]
-          == [$p.containers[0].env[] | select(.name == "VLLM_CACHE_ROOT") | .value][0])' \
+   jq -e --slurpfile plain "$WORK_DIR/stream.json" '.spec.template.spec as $p | $p.containers[0] as $c
+     | ($p.initContainers // [] | length) == 0
+     and $c.command[0] == "/bin/sh" and $c.command[1] == "-c"
+     and ($c.command[2] | endswith("exec vllm serve \"$@\"\n"))
+     and $c.args == $plain[0].spec.template.spec.containers[0].args
+     and ([$c.env[] | select(.name == "SEED") | .value][0] == "/opt/vllm-cache-seed")' \
      "$WORK_DIR/seed.json" >/dev/null; then
-  check PASS "compile cache seed" "Deployment accepted; one init container, vLLM image, home volume only, same VLLM_CACHE_ROOT"
+  check PASS "compile cache seed" "Deployment accepted; no init container, sh execs vllm serve with the same args, SEED set"
 else
   check FAIL "compile cache seed" "$(head -c 200 "$WORK_DIR/seed.err" | tr '\n' ' ')"
 fi
@@ -217,15 +217,24 @@ fi
 seed_script="$WORK_DIR/seed.sh"
 seed_tree="$WORK_DIR/seed-tree"
 rm -rf "$seed_tree"
-mkdir -p "$seed_tree/image/torch_compile_cache/abc/rank_0_0" "$seed_tree/home"
-printf 'artifact' >"$seed_tree/image/torch_compile_cache/abc/rank_0_0/model.bin"
-jq -r '.spec.template.spec.initContainers[0].command[2]' "$WORK_DIR/seed.json" >"$seed_script" 2>/dev/null || true
+mkdir -p "$seed_tree/image/torch_compile_cache/abc/rank_0_0" "$seed_tree/home" "$seed_tree/bin"
+printf 'artifact' >"$seed_tree/image/torch_compile_cache/abc/rank_0_0/model"
+printf '#!/bin/sh\necho "vllm $*" >>"%s/vllm.calls"\n' "$seed_tree" >"$seed_tree/bin/vllm"
+chmod +x "$seed_tree/bin/vllm"
+jq -r '.spec.template.spec.containers[0].command[2]' "$WORK_DIR/seed.json" >"$seed_script" 2>/dev/null || true
+linked="$seed_tree/home/vllm/torch_compile_cache/abc/rank_0_0/model"
 if [ -s "$seed_script" ] &&
-   SEED="$seed_tree/image" VLLM_CACHE_ROOT="$seed_tree/home/vllm" sh "$seed_script" >"$WORK_DIR/seed-run.out" 2>&1 &&
-   [ "$(cat "$seed_tree/home/vllm/torch_compile_cache/abc/rank_0_0/model.bin" 2>/dev/null)" = artifact ] &&
-   SEED="$seed_tree/missing" VLLM_CACHE_ROOT="$seed_tree/home2/vllm" sh "$seed_script" >>"$WORK_DIR/seed-run.out" 2>&1 &&
-   [ ! -e "$seed_tree/home2" ]; then
-  check PASS "compile cache seed script" "copies a present seed into VLLM_CACHE_ROOT; exits 0 and writes nothing when the seed is missing"
+   PATH="$seed_tree/bin:$PATH" SEED="$seed_tree/image" VLLM_CACHE_ROOT="$seed_tree/home/vllm" \
+     sh -c "$(cat "$seed_script")" seed-compile-cache --model s3://b/m --port 8000 >"$WORK_DIR/seed-run.out" 2>&1 &&
+   [ -L "$linked" ] && [ "$(cat "$linked")" = artifact ] &&
+   PATH="$seed_tree/bin:$PATH" SEED="$seed_tree/image" VLLM_CACHE_ROOT="$seed_tree/home/vllm" \
+     sh -c "$(cat "$seed_script")" seed-compile-cache --again >>"$WORK_DIR/seed-run.out" 2>&1 &&
+   grep -q 'already linked' "$WORK_DIR/seed-run.out" &&
+   PATH="$seed_tree/bin:$PATH" SEED="$seed_tree/missing" VLLM_CACHE_ROOT="$seed_tree/home2/vllm" \
+     sh -c "$(cat "$seed_script")" seed-compile-cache --missing >>"$WORK_DIR/seed-run.out" 2>&1 &&
+   [ ! -e "$seed_tree/home2" ] &&
+   [ "$(cat "$seed_tree/vllm.calls")" = "$(printf 'vllm serve --model s3://b/m --port 8000\nvllm serve --again\nvllm serve --missing')" ]; then
+  check PASS "compile cache seed script" "links a present seed, once per pod; with or without it execs vllm serve with the args"
 else
   check FAIL "compile cache seed script" "$(head -c 200 "$WORK_DIR/seed-run.out" | tr '\n' ' ')"
 fi

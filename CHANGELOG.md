@@ -47,8 +47,8 @@ window at least once.
   repository outside the cache prefix, tagged or not (ADR 0082).
 - Opt-in baked GPU AMI: `gpu_baked_ami_id` and `gpu_baked_snapshot_id` select an AMI by id, drop RAID0 and
   FastImagePull, and create the root from the snapshot at 300 MiB/s initialization (ADR 0084).
-- Opt-in torch.compile cache seed: `vllm_compile_cache_seed_path` adds an init container that copies a cache
-  shipped in the vLLM image into `VLLM_CACHE_ROOT` before vLLM starts (ADR 0085).
+- Opt-in torch.compile cache seed: `vllm_compile_cache_seed_path` links a cache shipped in the vLLM image
+  into `VLLM_CACHE_ROOT` before vLLM starts, copying nothing (ADR 0085, 0087).
 - The vLLM startup probe runs every 2 s instead of 10 s, with the same 900 s budget, so the pod turns Ready
   within about a second of the server answering (ADR 0087).
 - Opt-in kubelet status frequency on GPU nodes: `gpu_node_status_update_frequency` (for example `"2s"`)
