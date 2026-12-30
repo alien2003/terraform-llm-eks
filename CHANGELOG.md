@@ -49,6 +49,8 @@ window at least once.
   FastImagePull, and create the root from the snapshot at 300 MiB/s initialization (ADR 0084).
 - Opt-in torch.compile cache seed: `vllm_compile_cache_seed_path` adds an init container that copies a cache
   shipped in the vLLM image into `VLLM_CACHE_ROOT` before vLLM starts (ADR 0085).
+- The vLLM startup probe runs every 2 s instead of 10 s, with the same 900 s budget, so the pod turns Ready
+  within about a second of the server answering (ADR 0087).
 
 ### Measured
 
