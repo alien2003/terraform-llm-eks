@@ -53,6 +53,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       {{- $seed := .Values.compileCache.seedPath }}
+      {{- $modelinfos := eq (toString .Values.modelInfoCache.enabled) "true" }}
       {{- if and $seed (not (hasPrefix "/" $seed)) }}
       {{- fail "compileCache.seedPath must be an absolute path" }}
       {{- end }}
@@ -102,21 +103,24 @@ spec:
         - name: vllm
           image: {{ include "llm-eks-inference.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if $seed }}
-          # A torch.compile cache shipped inside the image at seedPath. The home
-          # volume is an emptyDir over the image's /home, so a cache at the default
-          # path would be hidden. Before vLLM starts, this shell links every file of
-          # the seed into VLLM_CACHE_ROOT, copying nothing, and then execs the
-          # image's own `vllm serve` with the arguments below. vLLM documents the
-          # cache as safe to move between machines with the same model, config,
-          # torch build and GPU model, and recompiles on a miss (ADR 0085, 0087).
+          {{- if or $seed $modelinfos }}
+          # Before vLLM starts, this shell prepares VLLM_CACHE_ROOT and then execs
+          # the image's own `vllm serve` with the arguments below (ADR 0085, 0087).
+          #
+          # compileCache.seedPath: a torch.compile cache shipped inside the image.
+          # The home volume is an emptyDir over the image's /home, so a cache at the
+          # default path would be hidden. The shell links every file of the seed
+          # into VLLM_CACHE_ROOT, copying nothing. vLLM documents the cache as safe
+          # to move between machines with the same model, config, torch build and
+          # GPU model, and recompiles on a miss. A missing seed is not an error.
           # https://docs.vllm.ai/en/stable/design/torch_compile/
-          # A missing seed is not an error: vLLM starts and compiles as before.
+          #
+          # modelInfoCache: the registry files, copied from the ConfigMap mount.
           command:
             - /bin/sh
             - -c
-            - {{ .Files.Get "files/seed-compile-cache.sh" | quote }}
-            - seed-compile-cache
+            - {{ .Files.Get "files/start-vllm.sh" | quote }}
+            - start-vllm
           {{- end }}
           # Every directory vLLM documents as writable is pinned into one of the
           # emptyDir volumes at the bottom of this file, so that with a read-only
@@ -151,6 +155,10 @@ spec:
             {{- if $seed }}
             - name: SEED
               value: {{ $seed | quote }}
+            {{- end }}
+            {{- if $modelinfos }}
+            - name: MODELINFOS
+              value: /etc/vllm-modelinfos
             {{- end }}
             {{- if eq (include "llm-eks-inference.loader" .) "stream" }}
             # The streamer's native S3 client (AWS SDK for C++) resolves the Region
@@ -263,11 +271,13 @@ spec:
               mountPath: {{ .Values.securityContext.homeDir }}
             - name: tmp
               mountPath: /tmp
-            {{- if eq (toString .Values.modelInfoCache.enabled) "true" }}
-            # Read-only, inside the home volume. vLLM writes here only when the
-            # file is missing or stale, and a failed write is logged, not raised.
+            {{- if $modelinfos }}
+            # Outside the home volume on purpose. A mount point inside it makes the
+            # runtime create the missing parent directories as root, and vLLM, which
+            # runs as another user, then cannot write its own cache (window 10). The
+            # start shell copies the files into VLLM_CACHE_ROOT/modelinfos.
             - name: modelinfos
-              mountPath: {{ printf "%s/.cache/vllm/modelinfos" .Values.securityContext.homeDir | quote }}
+              mountPath: /etc/vllm-modelinfos
               readOnly: true
             {{- end }}
       volumes:
@@ -296,7 +306,7 @@ spec:
         # https://docs.vllm.ai/en/stable/design/debug_vllm_compile
         - name: tmp
           emptyDir: {}
-        {{- if eq (toString .Values.modelInfoCache.enabled) "true" }}
+        {{- if $modelinfos }}
         - name: modelinfos
           configMap:
             name: {{ include "llm-eks-inference.name" . }}-modelinfos

@@ -225,13 +225,13 @@ jq -r '.spec.template.spec.containers[0].command[2]' "$WORK_DIR/seed.json" >"$se
 linked="$seed_tree/home/vllm/torch_compile_cache/abc/rank_0_0/model"
 if [ -s "$seed_script" ] &&
    PATH="$seed_tree/bin:$PATH" SEED="$seed_tree/image" VLLM_CACHE_ROOT="$seed_tree/home/vllm" \
-     sh -c "$(cat "$seed_script")" seed-compile-cache --model s3://b/m --port 8000 >"$WORK_DIR/seed-run.out" 2>&1 &&
+     sh -c "$(cat "$seed_script")" start-vllm --model s3://b/m --port 8000 >"$WORK_DIR/seed-run.out" 2>&1 &&
    [ -L "$linked" ] && [ "$(cat "$linked")" = artifact ] &&
    PATH="$seed_tree/bin:$PATH" SEED="$seed_tree/image" VLLM_CACHE_ROOT="$seed_tree/home/vllm" \
-     sh -c "$(cat "$seed_script")" seed-compile-cache --again >>"$WORK_DIR/seed-run.out" 2>&1 &&
+     sh -c "$(cat "$seed_script")" start-vllm --again >>"$WORK_DIR/seed-run.out" 2>&1 &&
    grep -q 'already linked' "$WORK_DIR/seed-run.out" &&
    PATH="$seed_tree/bin:$PATH" SEED="$seed_tree/missing" VLLM_CACHE_ROOT="$seed_tree/home2/vllm" \
-     sh -c "$(cat "$seed_script")" seed-compile-cache --missing >>"$WORK_DIR/seed-run.out" 2>&1 &&
+     sh -c "$(cat "$seed_script")" start-vllm --missing >>"$WORK_DIR/seed-run.out" 2>&1 &&
    [ ! -e "$seed_tree/home2" ] &&
    [ "$(cat "$seed_tree/vllm.calls")" = "$(printf 'vllm serve --model s3://b/m --port 8000\nvllm serve --again\nvllm serve --missing')" ]; then
   check PASS "compile cache seed script" "links a present seed, once per pod; with or without it execs vllm serve with the args"
@@ -241,14 +241,17 @@ fi
 
 # ------------------------------------------------------------------ model info cache
 #
-# modelInfoCache.enabled ships vLLM's registry cache as a ConfigMap mounted read-only
-# at $VLLM_CACHE_ROOT/modelinfos (ADR 0087). The API server checks both objects; jq
-# checks that every file is the JSON vLLM writes (a 32-hex hash and a modelinfo with
-# its architecture), that the mount sits exactly under VLLM_CACHE_ROOT and that the
-# volume names the ConfigMap the chart rendered.
+# modelInfoCache.enabled ships vLLM's registry cache as a ConfigMap, mounted read-only
+# outside the home volume and copied into $VLLM_CACHE_ROOT/modelinfos by the start
+# shell (ADR 0087). Window 10 showed why: mounted under VLLM_CACHE_ROOT, the runtime
+# created the missing parents as root inside the home emptyDir, and vLLM, running as
+# 65532, died with PermissionError on its own cache. The API server checks both
+# objects; jq checks that every file is the JSON vLLM writes (a 32-hex hash and a
+# modelinfo with its architecture), that no mount other than the home volume itself
+# sits inside the home volume, and that MODELINFOS names the read-only mount.
 
 mi_doc="$WORK_DIR/inference-modelinfos.yaml"
-# shellcheck disable=SC2016 # $c, $d and $m are jq variables, not shell ones.
+# shellcheck disable=SC2016 # $c, $d, $h and $m are jq variables, not shell ones.
 if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
      --set modelInfoCache.enabled=true \
      --show-only templates/configmap-modelinfos.yaml --show-only templates/deployment.yaml >"$mi_doc" 2>"$WORK_DIR/mi.err" &&
@@ -256,18 +259,92 @@ if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
    jq -e '[.items[] | select(.kind == "ConfigMap")][0] as $m
      | [.items[] | select(.kind == "Deployment")][0].spec.template.spec as $d
      | $d.containers[0] as $c
+     | ([$c.volumeMounts[] | select(.name == "home")][0].mountPath) as $h
      | ($m.data | length) >= 1
      and ([$m.data | to_entries[] | .value | fromjson
            | (.hash | test("^[0-9a-f]{32}$")) and (.modelinfo.architecture | length > 0)] | all)
      and ($m.data | has("vllm-model_executor-models-qwen2-Qwen2ForCausalLM.json"))
+     and ([$c.volumeMounts[] | select(.mountPath | startswith($h + "/"))] | length == 0)
      and ([$c.volumeMounts[] | select(.name == "modelinfos")][0] as $vm
           | $vm.readOnly == true
-          and $vm.mountPath == ([$c.env[] | select(.name == "VLLM_CACHE_ROOT") | .value][0] + "/modelinfos"))
+          and $vm.mountPath == ([$c.env[] | select(.name == "MODELINFOS") | .value][0]))
+     and $c.command[0] == "/bin/sh" and ($c.command[2] | endswith("exec vllm serve \"$@\"\n"))
      and ([$d.volumes[] | select(.name == "modelinfos")][0].configMap.name == $m.metadata.name)' \
      "$WORK_DIR/mi.json" >/dev/null; then
-  check PASS "model info cache" "ConfigMap and Deployment accepted; vLLM-shaped JSON, read-only under VLLM_CACHE_ROOT/modelinfos"
+  check PASS "model info cache" "ConfigMap and Deployment accepted; vLLM-shaped JSON, read-only mount outside the home volume, copied by the start shell"
 else
   check FAIL "model info cache" "$(head -c 200 "$WORK_DIR/mi.err" | tr '\n' ' ')"
+fi
+
+# The start shell against a temporary tree, as a normal user: the source directory is
+# read-only, as the ConfigMap mount is; the copies must land in VLLM_CACHE_ROOT,
+# writable, and vLLM must still get the arguments.
+mi_tree="$WORK_DIR/mi-tree"
+rm -rf "$mi_tree"
+mkdir -p "$mi_tree/src" "$mi_tree/bin"
+printf '{"hash":"x"}' >"$mi_tree/src/a.json"
+chmod 555 "$mi_tree/src"
+printf '#!/bin/sh\necho "vllm $*" >"%s/vllm.calls"\n' "$mi_tree" >"$mi_tree/bin/vllm"
+chmod +x "$mi_tree/bin/vllm"
+mi_script="$WORK_DIR/mi.sh"
+jq -r '[.items[] | select(.kind == "Deployment")][0].spec.template.spec.containers[0].command[2]' "$WORK_DIR/mi.json" >"$mi_script" 2>/dev/null || true
+if [ -s "$mi_script" ] &&
+   PATH="$mi_tree/bin:$PATH" MODELINFOS="$mi_tree/src" VLLM_CACHE_ROOT="$mi_tree/home/vllm" \
+     sh -c "$(cat "$mi_script")" start-vllm --port 8000 >"$WORK_DIR/mi-run.out" 2>&1 &&
+   [ "$(cat "$mi_tree/home/vllm/modelinfos/a.json")" = '{"hash":"x"}' ] &&
+   [ -w "$mi_tree/home/vllm/modelinfos/a.json" ] && [ ! -L "$mi_tree/home/vllm/modelinfos/a.json" ] &&
+   [ "$(cat "$mi_tree/vllm.calls")" = "vllm serve --port 8000" ]; then
+  check PASS "model info cache script" "copies from a read-only directory into VLLM_CACHE_ROOT/modelinfos, writable; execs vllm serve with the args"
+else
+  check FAIL "model info cache script" "$(head -c 200 "$WORK_DIR/mi-run.out" | tr '\n' ' ')"
+fi
+chmod 755 "$mi_tree/src" 2>/dev/null || true
+
+# The real thing, in a pod: the rendered pod spec (security context, volumes, mounts,
+# env, start shell) on the system node, with a small image in place of vLLM's and a
+# stand-in `vllm` that does what failed in window 10, creating a directory in
+# VLLM_CACHE_ROOT, and reads the copied file. Runs as the chart's user, 65532.
+mi_case() {
+  local ns="$NAMESPACE-mi" phase=""
+  kubectl create namespace "$ns" >/dev/null 2>&1 || true
+  # shellcheck disable=SC2016 # $d, $c and $s are jq variables; the sh text is for the pod.
+  if ! jq -c --arg ns "$ns" '
+      ([.items[] | select(.kind == "ConfigMap")][0] | .metadata.namespace = $ns) as $m
+      | [.items[] | select(.kind == "Deployment")][0].spec.template.spec as $d
+      | $d.containers[0] as $c
+      | ($m, {apiVersion: "v1", kind: "Pod", metadata: {name: "mi-check", namespace: $ns},
+          spec: {restartPolicy: "Never", nodeSelector: {"llm-eks.io/role": "system"},
+            securityContext: $d.securityContext, volumes: $d.volumes,
+            containers: [{name: "vllm",
+              image: "docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40",
+              securityContext: $c.securityContext, volumeMounts: $c.volumeMounts,
+              env: ($c.env + [{name: "START", value: $c.command[2]}]),
+              command: ["/bin/sh", "-c",
+                ("mkdir -p /tmp/bin && printf '"'"'#!/bin/sh\nmkdir \"$VLLM_CACHE_ROOT/assets\" && grep -q hash \"$VLLM_CACHE_ROOT\"/modelinfos/*.json && echo MI-OK\n'"'"' >/tmp/bin/vllm"
+                 + " && chmod +x /tmp/bin/vllm && PATH=/tmp/bin:$PATH exec sh -c \"$START\" start-vllm --port 8000")]}]}})
+    ' "$WORK_DIR/mi.json" >"$WORK_DIR/mi-pod.json" 2>"$WORK_DIR/mi-pod.err" ||
+     ! kubectl apply -f "$WORK_DIR/mi-pod.json" >/dev/null 2>>"$WORK_DIR/mi-pod.err"; then
+    check FAIL "model info cache: pod" "$(head -c 200 "$WORK_DIR/mi-pod.err" | tr '\n' ' ')"
+    kubectl delete namespace "$ns" --wait=false >/dev/null 2>&1 || true
+    return
+  fi
+  for _ in $(seq 1 90); do
+    phase="$(kubectl -n "$ns" get pod mi-check -o jsonpath='{.status.phase}' 2>/dev/null)"
+    case "$phase" in Succeeded|Failed) break ;; esac
+    sleep 2
+  done
+  if [ "$phase" = Succeeded ] && kubectl -n "$ns" logs pod/mi-check 2>/dev/null | grep -q '^MI-OK$'; then
+    check PASS "model info cache: pod" "as uid 65532: the copy is read and vLLM's cache stays writable"
+  else
+    check FAIL "model info cache: pod" "phase ${phase:-none}: $(kubectl -n "$ns" logs pod/mi-check --tail=3 2>&1 | tr '\n' ' ' | head -c 200)"
+  fi
+  kubectl delete namespace "$ns" --wait=false >/dev/null 2>&1 || true
+}
+
+if command -v jq >/dev/null 2>&1; then
+  mi_case
+else
+  check FAIL "model info cache: pod" "jq is required for the pod case"
 fi
 
 if jq -e '[.spec.template.spec.volumes[].name] | index("modelinfos") == null' "$WORK_DIR/stream.json" >/dev/null 2>&1; then
