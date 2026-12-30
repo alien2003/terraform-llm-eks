@@ -461,8 +461,8 @@ variable "gpu_baked_snapshot_id" {
 
 variable "vllm_model_info_cache" {
   description = <<-EOT
-    Mounts vLLM's model registry cache, a JSON file per model class shipped in the
-    chart, at VLLM_CACHE_ROOT/modelinfos. Without it every cold start inspects the
+    Ships vLLM's model registry cache, a JSON file per model class in the chart,
+    and copies it into VLLM_CACHE_ROOT/modelinfos before vLLM starts. Without it every cold start inspects the
     model class in a separate Python process that imports vLLM and the model's
     module again. The files match the default vLLM image; a file that does not
     match is ignored. false, the default, mounts nothing. ADR 0087.

@@ -114,8 +114,9 @@ resources:
 compileCache:
   seedPath: ""
 
-# vLLM's model registry cache, shipped as a ConfigMap and mounted read-only at
-# $VLLM_CACHE_ROOT/modelinfos. It spares the cold start a Python subprocess that
+# vLLM's model registry cache, shipped as a ConfigMap, mounted read-only outside
+# the home volume and copied into $VLLM_CACHE_ROOT/modelinfos before vLLM starts.
+# It spares the cold start a Python subprocess that
 # imports vLLM and the model's module only to inspect the model class. The files
 # are in files/modelinfos and match the image above; a file that does not match is
 # ignored (ADR 0087).

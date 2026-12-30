@@ -48,10 +48,22 @@ the model's source file, and reads it instead of spawning when the hash matches.
 emptyDir on every cold start, so the file never survived.
 
 `vllm_model_info_cache`, false by default, ships the file for `Qwen2ForCausalLM` in the chart, as vLLM
-wrote it in the image itself, in a ConfigMap mounted read-only at that path. Locally: 0.0017 s from the
-read-only mount; with a wrong hash vLLM logged `Error saving model info cache`, ran the subprocess (29.2 s)
-and went on, which
-is today's behaviour. A new image needs a new file; the old one would be ignored, not trusted.
+wrote it in the image itself, in a ConfigMap. Locally: 0.0017 s from a read-only copy; with a wrong hash vLLM
+logged `Error saving model info cache`, ran the subprocess (29.2 s) and went on, which is today's behaviour. A
+new image needs a new file; the old one would be ignored, not trusted.
+
+The first version mounted the ConfigMap read-only at `$VLLM_CACHE_ROOT/modelinfos`. In window 10 the pod
+never started: `PermissionError: [Errno 13] Permission denied: '/home/vllm/.cache/vllm/assets'`, four
+restarts. A mount point inside the home emptyDir makes the runtime create the missing parents, `.cache` and
+`.cache/vllm`, owned by root, and vLLM runs as 65532. The local test had mounted into a directory that already
+existed, and the kind suite never started a process in that pod. The same layout under podman reproduces it.
+
+Now the ConfigMap is mounted at `/etc/vllm-modelinfos`, outside the home volume, and the start shell copies
+the files into `$VLLM_CACHE_ROOT/modelinfos` before it execs `vllm serve`; the copies are writable, so a stale
+file is replaced as on any start. The suite runs the rendered pod spec on the kind system node as 65532 with a
+stand-in `vllm` that creates `assets` and reads the copy. The cut itself is not measured on a GPU yet: window
+10 ran with it off after the crash, and the registry segment stayed at 17.0 s (g6.2xlarge) and 20.5 to 20.8 s
+(g6.xlarge).
 
 ## The engine process started with fork
 
