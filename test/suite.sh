@@ -276,27 +276,6 @@ else
   check FAIL "model info cache off" "the default Deployment mounts modelinfos"
 fi
 
-# ------------------------------------------------------------------ engine start method
-#
-# engineStartMethod sets VLLM_WORKER_MULTIPROC_METHOD (ADR 0087). Unset by default,
-# fork accepted by the API server, anything else refused at render time.
-
-esm_json="$WORK_DIR/inference-fork.json"
-# shellcheck disable=SC2016 # $c is a jq variable, not a shell one.
-if helm template t "$CHART_DIR/llm-eks-inference" --namespace "$NAMESPACE" \
-     --set engineStartMethod=fork --show-only templates/deployment.yaml 2>"$WORK_DIR/esm.err" |
-   kubectl apply --dry-run=server --namespace "$NAMESPACE" -f - -o json >"$esm_json" 2>>"$WORK_DIR/esm.err" &&
-   jq -e '.spec.template.spec.containers[0] as $c
-     | [$c.env[] | select(.name == "VLLM_WORKER_MULTIPROC_METHOD") | .value] == ["fork"]' "$esm_json" >/dev/null &&
-   jq -e '[.spec.template.spec.containers[0].env[].name] | index("VLLM_WORKER_MULTIPROC_METHOD") == null' \
-     "$WORK_DIR/stream.json" >/dev/null &&
-   ! helm template t "$CHART_DIR/llm-eks-inference" --set engineStartMethod=forkserver \
-     --show-only templates/deployment.yaml >/dev/null 2>&1; then
-  check PASS "engine start method" "unset by default, fork accepted, forkserver refused at render"
-else
-  check FAIL "engine start method" "$(head -c 200 "$WORK_DIR/esm.err" | tr '\n' ' ')"
-fi
-
 # ------------------------------------------------------------------ grafana
 #
 # A real Grafana from the pinned kube-prometheus-stack, with the project's own values

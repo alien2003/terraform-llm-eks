@@ -15,8 +15,6 @@ compileCache:
 modelInfoCache:
   enabled: ${model_info_cache}
 
-engineStartMethod: "${engine_start_method}"
-
 model:
   id: "${model_id}"
   maxLen: ${model_max_len}

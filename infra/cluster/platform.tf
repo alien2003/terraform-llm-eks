@@ -76,7 +76,6 @@ module "platform" {
 
   vllm_compile_cache_seed_path = var.vllm_compile_cache_seed_path
   vllm_model_info_cache        = var.vllm_model_info_cache
-  vllm_engine_start_method     = var.vllm_engine_start_method
 
   # The graph would order most of this correctly on its own through the arguments
   # above, but not all of it: the module's IAM roles and Pod Identity associations
