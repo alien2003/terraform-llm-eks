@@ -53,10 +53,11 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       {{- $seed := .Values.compileCache.seedPath }}
-      {{- if or (eq (include "llm-eks-inference.loader" .) "copy") $seed }}
-      initContainers:
+      {{- if and $seed (not (hasPrefix "/" $seed)) }}
+      {{- fail "compileCache.seedPath must be an absolute path" }}
       {{- end }}
       {{- if eq (include "llm-eks-inference.loader" .) "copy" }}
+      initContainers:
         # Stage the weights out of the bucket onto the node's root volume. The
         # credentials come from EKS Pod Identity, so there is no key here and no
         # key in the pod. `s3 sync` is restartable, which matters when a Spot node
@@ -97,43 +98,26 @@ spec:
             - name: home
               mountPath: {{ .Values.securityContext.homeDir }}
       {{- end }}
-      {{- if $seed }}
-        # Copy a torch.compile cache shipped inside the vLLM image into the home
-        # volume, where VLLM_CACHE_ROOT points. The home volume is an emptyDir over
-        # the image's /home, so a cache baked at the default path would be hidden;
-        # it lives at seedPath instead. vLLM documents the cache directory as safe
-        # to copy between machines with the same model, config, torch build and GPU
-        # model, and recompiles on a miss (ADR 0085).
-        # https://docs.vllm.ai/en/stable/design/torch_compile/
-        # A missing seed is not an error: the pod starts and compiles as before.
-        - name: seed-compile-cache
-          image: {{ include "llm-eks-inference.image" . | quote }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          env:
-            - name: SEED
-              value: {{ $seed | quote }}
-            - name: VLLM_CACHE_ROOT
-              value: {{ printf "%s/.cache/vllm" .Values.securityContext.homeDir | quote }}
-          command:
-            - /bin/sh
-            - -c
-            - {{ .Files.Get "files/seed-compile-cache.sh" | quote }}
-          resources:
-            {{- toYaml .Values.compileCache.resources | nindent 12 }}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
-          volumeMounts:
-            - name: home
-              mountPath: {{ .Values.securityContext.homeDir }}
-      {{- end }}
       containers:
         - name: vllm
           image: {{ include "llm-eks-inference.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $seed }}
+          # A torch.compile cache shipped inside the image at seedPath. The home
+          # volume is an emptyDir over the image's /home, so a cache at the default
+          # path would be hidden. Before vLLM starts, this shell links every file of
+          # the seed into VLLM_CACHE_ROOT, copying nothing, and then execs the
+          # image's own `vllm serve` with the arguments below. vLLM documents the
+          # cache as safe to move between machines with the same model, config,
+          # torch build and GPU model, and recompiles on a miss (ADR 0085, 0087).
+          # https://docs.vllm.ai/en/stable/design/torch_compile/
+          # A missing seed is not an error: vLLM starts and compiles as before.
+          command:
+            - /bin/sh
+            - -c
+            - {{ .Files.Get "files/seed-compile-cache.sh" | quote }}
+            - seed-compile-cache
+          {{- end }}
           # Every directory vLLM documents as writable is pinned into one of the
           # emptyDir volumes at the bottom of this file, so that with a read-only
           # root filesystem no default can resolve to a path inside the image.
@@ -164,6 +148,10 @@ spec:
               value: {{ printf "%s/.config" .Values.securityContext.homeDir | quote }}
             - name: VLLM_CACHE_ROOT
               value: {{ printf "%s/.cache/vllm" .Values.securityContext.homeDir | quote }}
+            {{- if $seed }}
+            - name: SEED
+              value: {{ $seed | quote }}
+            {{- end }}
             {{- if eq (include "llm-eks-inference.loader" .) "stream" }}
             # The streamer's native S3 client (AWS SDK for C++) resolves the Region
             # from these two before it would try IMDS, which this pod cannot reach

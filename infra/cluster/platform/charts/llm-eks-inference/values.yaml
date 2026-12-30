@@ -105,19 +105,14 @@ resources:
 # above 10000 deliberately. The home directory is /home/vllm rather than /root
 # because that is the path vLLM's own documentation uses for the non-root case:
 # https://docs.vllm.ai/en/stable/deployment/docker
-# A torch.compile cache shipped inside the vLLM image, copied into VLLM_CACHE_ROOT
-# by an init container before vLLM starts. Empty, the default, adds no init
-# container and vLLM compiles on every cold start. The path is a directory in the
-# image holding torch_compile_cache/ as vLLM wrote it (ADR 0085).
+# A torch.compile cache shipped inside the vLLM image. Set, the vLLM container
+# starts through a short shell that links the cache's files into VLLM_CACHE_ROOT,
+# copying nothing, and then execs `vllm serve`. Empty, the default, keeps the
+# image's own entrypoint and vLLM compiles on every cold start. The path is an
+# absolute directory in the image holding torch_compile_cache/ as vLLM wrote it
+# (ADR 0085, 0087).
 compileCache:
   seedPath: ""
-  resources:
-    requests:
-      cpu: 100m
-      memory: 64Mi
-    limits:
-      cpu: "1"
-      memory: 256Mi
 
 securityContext:
   runAsUser: 65532

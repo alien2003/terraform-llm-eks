@@ -6,6 +6,7 @@ Date: 2026-12-29
 
 Accepted, 2026-12-29, after window 9: compile 28.75 s to 1.32 s, engine init 41.07 s to 11.41 s, the seed
 copy 15 s, wake to pod Ready 257 s to 230 s. Numbers and the decision to keep it opt-in: ADR 0086.
+The init container that copied the cache was replaced by links made in the vLLM container: ADR 0087.
 
 ## Context
 
